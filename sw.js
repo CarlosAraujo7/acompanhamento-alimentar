@@ -1,7 +1,7 @@
 /* Service worker: rede primeiro (sempre a versão mais nova), cache como reserva offline.
  * "no-cache" faz o navegador conferir com o servidor (resposta 304 se nada mudou), então uma
  * atualização publicada aparece no próximo carregamento, sem esperar o cache HTTP do GitHub Pages vencer. */
-const CACHE = 'eagora-v5';
+const CACHE = 'eagora-v6';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/util.js', 'js/data.js', 'js/engine.js', 'js/pet.js', 'js/store.js', 'js/charts.js', 'js/gemini.js', 'js/voice.js', 'js/ics.js', 'js/app.js', 'js/logui.js', 'js/petui.js',

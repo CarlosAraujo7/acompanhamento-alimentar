@@ -43,7 +43,7 @@
   // Desenho
   // ===========================================================================
   const OLHO = '#2f2a26';
-  const ESCALA = [0.62, 0.72, 0.82, 0.9, 0.96, 1];
+  const ESCALA = [0.8, 0.85, 0.9, 0.94, 0.97, 1]; // cresce de tamanho só um pouco: o que muda mais é a planta
   const CAULE = [0, 9, 13, 17, 21, 21];
 
   /**
@@ -244,7 +244,7 @@
       </details>
       <div class="pet-custom">
         <span class="eyebrow">Nome e cor</span>
-        <div class="row"><input id="pet-nome" type="text" maxlength="24" value="${esc(pt.nome)}" placeholder="ex.: Broto" aria-label="Nome do bichinho"><button class="btn sm" data-action="pet-save">Salvar nome</button></div>
+        <div class="row"><input id="pet-nome" type="text" maxlength="24" value="${esc(pt.nome)}" placeholder="ex.: Pipo" aria-label="Nome do bichinho"><button class="btn sm" data-action="pet-save">Salvar nome</button></div>
         ${swatches(pt.cor)}
       </div>`, { cls: 'tall pet-sheet' });
     App.render();
@@ -256,7 +256,7 @@
   function adopt() {
     const pt = S.state.pet;
     App.openSheet(`<div class="ob">
-      <div class="ob-hero pet-adopt"><div class="pet-hero-fig">${svg({ estagio: 0, energia: 75, humor: 'bem', cor: pt.cor, size: 150, label: 'Semente com rostinho' })}</div>
+      <div class="ob-hero pet-adopt"><div class="pet-hero-fig">${svg({ estagio: 0, energia: 75, humor: 'bem', cor: pt.cor, size: 168, label: 'Semente com rostinho' })}</div>
         <h2>Conheça seu bichinho</h2>
         <p>Ele nasce semente e cresce com você. Cada refeição registrada faz ele crescer; esperar o plano e fechar a cozinha no horário dão energia.</p></div>
       <ul class="ob-list">
@@ -264,7 +264,7 @@
         <li>${ic('heart', 'sm')}<span><b>Energia dos últimos dias.</b> Deslize tira um pouco, um dia no plano recupera. Sem sequência.</span></li>
         <li>${ic('check', 'sm')}<span><b>Nunca morre</b>, e não ganha nada com jejum acima de 16 h ou comendo pouco demais.</span></li>
       </ul>
-      ${App.field('Nome', `<input id="pet-nome" type="text" maxlength="24" value="${esc(pt.nome)}" placeholder="ex.: Broto">`)}
+      ${App.field('Nome', `<input id="pet-nome" type="text" maxlength="24" value="${esc(pt.nome)}" placeholder="ex.: Pipo">`)}
       <div><span class="eyebrow">Cor</span>${swatches(pt.cor)}</div>
       <div class="ob-nav"><button class="btn ghost" data-action="pet-later">Agora não</button><button class="btn primary" data-action="pet-adopt">Adotar</button></div>
     </div>`, { cls: 'tall' });
@@ -316,7 +316,7 @@
     const fig = $('#modal-root .pet-hero-fig');
     if (fig) {
       const st = S.status();
-      fig.innerHTML = $('#modal-root .pet-adopt') ? svg({ estagio: 0, energia: 75, humor: 'bem', cor: id, size: 150 }) : figura(S.pet(st.now), st, 176);
+      fig.innerHTML = $('#modal-root .pet-adopt') ? svg({ estagio: 0, energia: 75, humor: 'bem', cor: id, size: 168 }) : figura(S.pet(st.now), st, 176);
     }
     App.render();
   }
@@ -339,7 +339,7 @@
     },
     'pet-adopt': () => {
       const st = S.state;
-      st.pet.nome = lerNome() || 'Broto';
+      st.pet.nome = lerNome() || 'Pipo';
       st.settings.visto.pet = true;
       S.save();
       App.closeSheet(true);

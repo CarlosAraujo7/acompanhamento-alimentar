@@ -378,7 +378,7 @@
     const tr = S.trend();
     return `<section class="card wmini">
       <div class="wm-l"><span class="eyebrow">Peso</span><b class="wm-kg">${U.num(kg)} kg</b>
-        <span class="small muted">${lost > 0.05 ? `−${U.num(lost)} kg desde o início` : lost < -0.05 ? `+${U.num(-lost)} kg desde o início` : 'peso inicial'}${tr != null ? ` · ${tr <= 0 ? '−' : '+'}${U.num(Math.abs(tr))} kg/sem` : ''}</span></div>
+        <span class="small muted">${lost > 0.05 ? `−${U.num(lost)}&nbsp;kg desde o início` : lost < -0.05 ? `+${U.num(-lost)}&nbsp;kg desde o início` : 'peso inicial'}${tr != null ? ` · ${tr <= 0 ? '−' : '+'}${U.num(Math.abs(tr))}&nbsp;kg/sem` : ''}</span></div>
       <button class="btn sm" data-action="weight-add">${ic('scale', 'sm')} Pesar</button>
     </section>`;
   }
@@ -477,8 +477,8 @@
         <button class="icon-btn" data-action="week-next" aria-label="Próxima semana" ${ui.weekOff >= 0 ? 'disabled' : ''}>${ic('right')}</button>
       </div>
       <section class="card">
-        <div class="card-h"><h2>Calorias por dia</h2></div>
-        ${C.weekBars(wk)}
+        <div class="card-h"><h2>Calorias por dia</h2><span class="small muted">referência ~${n0(wk.ref)} kcal</span></div>
+        ${chart('week', (w) => C.weekBars(wk, w))}
         <p class="tiny muted">Faixa = referência ± 150 kcal. Barra âmbar = mais de 10% acima. Hoje ainda está em andamento.</p>
       </section>
       <div class="two-col">
@@ -524,10 +524,10 @@
     return `<div class="two-col wide-first">
       <section class="card">
         <div class="card-h"><h2>Peso</h2><button class="btn sm" data-action="weight-add">${ic('scale', 'sm')} Pesar</button></div>
-        ${ws.length > 1 ? C.weightChart() : '<p class="muted small">Registre o peso de vez em quando (mesmo horário, de manhã) para ver o gráfico.</p>'}
+        ${ws.length > 1 ? chart('peso', (w) => C.weightChart(w)) : '<p class="muted small">Registre o peso de vez em quando (mesmo horário, de manhã) para ver o gráfico.</p>'}
         <div class="kv">
           <div><span>Atual</span><b>${U.num(kg)} kg</b><small>IMC ${U.num(S.bmi(kg), 1)}</small></div>
-          <div><span>Desde o início</span><b>${lost >= 0 ? '−' : '+'}${U.num(Math.abs(lost))} kg</b><small>${U.dateLabel(pr.inicio)}</small></div>
+          <div><span>Desde o início</span><b>${Math.abs(lost) < 0.05 ? '' : lost > 0 ? '−' : '+'}${U.num(Math.abs(lost))} kg</b><small>${U.dateLabel(pr.inicio)}</small></div>
           <div><span>Tendência</span><b>${tr == null ? '—' : `${tr <= 0 ? '−' : '+'}${U.num(Math.abs(tr))} kg/sem`}</b><small>${tr == null ? 'precisa de 3 pesagens em 1 semana' : dias >= 21 ? 'últimas 4 semanas' : `em ${dias} dias · no começo é muita água`}</small></div>
           <div><span>Meta 1 · ${U.num(pr.meta1)} kg</span><b class="small">${goalTxt(pr.meta1, e1)}</b></div>
           <div><span>Meta final · ${U.num(pr.metaFinal)} kg</span><b class="small">${goalTxt(pr.metaFinal, e2)}</b></div>
@@ -795,9 +795,34 @@
   // ===========================================================================
   const VIEWS = { agora: viewAgora, diario: viewDiario, guia: viewGuia, coach: viewCoach, ajustes: viewAjustes };
 
+  // Gráficos: o HTML sai com uma largura padrão e logo depois é redesenhado na largura real do
+  // cartão (e de novo quando a janela muda), para o texto ter o mesmo tamanho no celular e no PC.
+  const charts = {};
+  function chart(id, draw) {
+    charts[id] = draw;
+    return `<div class="chart" data-chart="${id}">${draw()}</div>`;
+  }
+  function drawCharts() {
+    $$('#view [data-chart]').forEach((el) => {
+      const draw = charts[el.dataset.chart];
+      const w = Math.round(el.clientWidth);
+      if (!draw || !w || +el.dataset.w === w) return;
+      el.dataset.w = w;
+      el.innerHTML = draw(w);
+    });
+  }
+  let chartsRaf = 0;
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      cancelAnimationFrame(chartsRaf);
+      chartsRaf = requestAnimationFrame(drawCharts);
+    }).observe($('#view'));
+  }
+
   function render() {
     const view = $('#view');
     view.innerHTML = VIEWS[ui.tab]();
+    drawCharts();
     $$('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
     document.body.dataset.tab = ui.tab;
     if (ui.tab === 'coach') {

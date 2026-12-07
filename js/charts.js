@@ -18,12 +18,16 @@
     </svg>`;
   }
 
+  // W = largura real em pixels (quem chama mede o espaço), para o texto não crescer em telas largas.
+  const largura = (W) => Math.max(260, Math.round(W) || 340);
+
   /**
    * Calorias dos dias da semana contra a faixa de referência (ref ± 150).
    * Sem vermelho de "fracasso": até 10% acima é ok; mais que isso fica âmbar.
+   * A referência aparece no cabeçalho do cartão, não aqui (não briga com o número das barras).
    */
-  function weekBars(wk) {
-    const W = 340, H = 160, pad = { l: 8, r: 8, t: 18, b: 22 };
+  function weekBars(wk, largo) {
+    const W = largura(largo), H = W > 520 ? 190 : 160, pad = { l: 8, r: 8, t: 18, b: 22 };
     const ref = wk.ref;
     const max = Math.max(ref * 1.3, ...wk.days.map((d) => d.kcal)) * 1.05;
     const bw = (W - pad.l - pad.r) / wk.days.length;
@@ -32,8 +36,8 @@
     const bandBot = y(Math.max(0, ref - 150));
     let bars = '';
     wk.days.forEach((d, i) => {
-      const x = pad.l + i * bw + bw * 0.2;
-      const w = bw * 0.6;
+      const w = Math.min(bw * 0.6, 46);
+      const x = pad.l + i * bw + (bw - w) / 2;
       const label = U.parse(d.k).toLocaleDateString('pt-BR', { weekday: 'narrow' }).toUpperCase();
       if (d.kcal > 0) {
         const cls = d.kcal > ref * 1.35 ? 'hi2' : d.kcal > ref * 1.1 ? 'hi' : 'ok';
@@ -45,17 +49,16 @@
       }
       bars += `<text class="wl${d.hoje ? ' today' : ''}" x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${label}</text>`;
     });
-    return `<svg class="wbars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calorias de cada dia da semana">
+    return `<svg class="wbars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calorias de cada dia da semana; referência ~${U.num(ref, 0)} kcal">
       <rect class="wband" x="${pad.l}" y="${bandTop.toFixed(1)}" width="${W - pad.l - pad.r}" height="${(bandBot - bandTop).toFixed(1)}" rx="4"/>
-      <text class="wband-t" x="${W - pad.r - 4}" y="${(bandTop - 4).toFixed(1)}" text-anchor="end">referência ~${U.num(ref, 0)}</text>
       ${bars}
     </svg>`;
   }
 
   /** Peso: pontos, média de 7 dias e as metas. */
-  function weightChart() {
+  function weightChart(largo) {
     const pr = S.state.profile;
-    const W = 340, H = 220, pad = { l: 40, r: 12, t: 14, b: 26 };
+    const W = largura(largo), H = W > 520 ? 250 : 220, pad = { l: 40, r: 12, t: 14, b: 26 };
     const ws = S.weightsSorted();
     const hoje = U.key();
     const first = ws[0].date < pr.inicio ? ws[0].date : pr.inicio;
@@ -79,7 +82,9 @@
     let xt = '';
     const tickEvery = spanDays > 120 ? 56 : spanDays > 70 ? 28 : 14;
     for (let d = 0; d <= spanDays; d += tickEvery) {
-      xt += `<text x="${x(d).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="gt">${U.dateLabel(U.addDays(first, d))}</text>`;
+      // a última data encosta na borda: alinha pela direita para não ser cortada
+      const fim = x(d) > W - 22;
+      xt += `<text x="${(fim ? W - 2 : x(d)).toFixed(1)}" y="${H - 6}" text-anchor="${fim ? 'end' : 'middle'}" class="gt">${U.dateLabel(U.addDays(first, d))}</text>`;
     }
     const metaLine = (kg, txt) =>
       kg > bottom && kg < top

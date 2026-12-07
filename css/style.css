@@ -1033,7 +1033,8 @@ p {
   color: var(--faint);
 }
 .card .kv + .cortes-line,
-.card .wchart + .kv,
+.card .chart + .kv,
+.card .chart + p,
 .card .kv + p {
   margin-top: 12px;
 }
@@ -1046,11 +1047,6 @@ p {
 }
 .wband {
   fill: var(--accent-2);
-}
-.wband-t {
-  font-size: 10.5px;
-  fill: var(--accent);
-  font-weight: 650;
 }
 .wb.ok {
   fill: var(--accent);
@@ -2821,6 +2817,9 @@ body.has-sheet #toast {
     height: 46px;
     margin: 0 0 16px;
     display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     gap: 8px;
     border-radius: 14px;
     font-size: 15px;
@@ -2894,7 +2893,8 @@ body.has-sheet #toast {
   }
   .guia-grid {
     display: grid;
-    grid-template-columns: 360px minmax(0, 1fr);
+    /* a coluna de leitura (direita) fica sempre mais larga que a das regras */
+    grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
     gap: 18px;
     align-items: start;
   }
@@ -2916,6 +2916,11 @@ body.has-sheet #toast {
   }
   .composer {
     bottom: 18px;
+  }
+  /* com mouse, rolar de lado é ruim: as sugestões quebram linha */
+  .quick {
+    flex-wrap: wrap;
+    overflow: visible;
   }
 
   /* folhas no centro, mais largas */

@@ -1,6 +1,6 @@
 # E agora? (PWA)
 
-App instalável no celular para emagrecer **sem dieta de gramas, sem pontos e sem sequência de dias**.
+App para celular e computador (instalável) para emagrecer **sem dieta de gramas, sem pontos e sem sequência de dias**.
 
 Você conta o que comeu, do jeito que foi: por voz, foto, texto ou só escolhendo o tamanho. Por exemplo: *“acabei de comer 3 miojos de galinha caipira”*. A IA estima as calorias e o app responde o que fazer agora:
 
@@ -12,7 +12,7 @@ Você conta o que comeu, do jeito que foi: por voz, foto, texto ou só escolhend
 
 Tudo roda no navegador, sem servidor e sem build: são só arquivos estáticos.
 
-Navegação: **Agora · Diário · ➕ (registrar) · Guia · Coach**. Os **Ajustes** ficam na engrenagem do canto superior direito.
+Navegação no celular: **Agora · Diário · ➕ (registrar) · Guia · Coach**, embaixo. Os **Ajustes** ficam na engrenagem do canto superior direito. No computador, o menu vira uma barra lateral (veja [Usar no computador](#usar-no-computador)).
 
 ## Como o app decide
 
@@ -40,6 +40,17 @@ Em **Ajustes → O que você quer cortar** você escolhe, por exemplo: refrigera
 
 Quando uma refeição fura uma restrição, ela aparece marcada (“furou: Frituras”). Na semana, o app conta **em quantos dias** aconteceu, nunca uma sequência: um dia ruim não apaga nada.
 
+## O bichinho
+
+Depois do cadastro o app apresenta um bichinho: você dá o nome e escolhe a cor. Ele fica na tela **Agora**, reage a cada registro e mostra como o plano está indo. Tem duas medidas, separadas de propósito:
+
+- **Crescimento:** soma a cada refeição registrada (inclusive o deslize), a cada espera cumprida e a cada noite de cozinha fechada. **Nunca diminui.** Estágios: semente, broto, muda, ramo, botão e flor.
+- **Energia (0 a 100):** mostra só os últimos dias. Esperar o tempo do plano, cumprir o jejum da noite e pôr proteína e vegetais no prato dão energia; comer no meio do jejum, comer com a cozinha fechada e furar uma restrição tiram. Cada acontecimento pesa metade a cada ~36 h, então um dia ruim derruba e um ou dois dias no plano recuperam.
+
+Ele **não morre** e não tem sequência para perder. As conquistas, depois de ganhas, ficam para sempre. Também **não ganha nada** com jejum acima de 16 h nem com dia de pouquíssima comida: o app não premia comer menos do que precisa. Dias sem registrar só deixam o bichinho com saudade.
+
+Toque nele para ver o que mexeu com a energia nos últimos dias, as conquistas, e para trocar o nome e a cor. A tabela completa de pontos está em [GUIA.md](GUIA.md#bichinho). Para esconder: **Ajustes → Preferências → Mostrar o bichinho**.
+
 ## Instalar no celular
 
 O celular só instala PWA e ativa o modo offline se o site estiver em **HTTPS**. O jeito mais simples (e gratuito):
@@ -59,11 +70,19 @@ Depois de abrir no celular:
 - **Android (Chrome):** menu ⋮ → *Instalar app*.
 - **iPhone (Safari):** Compartilhar → *Adicionar à Tela de Início*.
 
+## Usar no computador
+
+Abra o mesmo endereço no Chrome ou no Edge. Em tela larga, o menu vira uma **barra lateral** com o botão **Registrar**, e a tela **Agora** fica em duas colunas: o plano à esquerda; o bichinho, o registro e o peso à direita. Diário, Guia e Ajustes também usam a largura, e as janelas abrem no centro da tela.
+
+- **Atalhos:** `N` abre o registro (fora de campos de texto), `Esc` fecha a janela aberta e, no Coach, `Enter` envia (`Shift+Enter` pula linha).
+- **Instalar como programa:** no Chrome ou no Edge, use o ícone de instalar na barra de endereço (ou o menu → *Instalar*). Ele abre em janela própria e funciona sem internet.
+- **Celular e computador não se sincronizam:** cada aparelho guarda os próprios dados. Para levar os dados de um para o outro, use **Ajustes → Dados → Exportar backup** em um e **Importar backup** no outro. A importação substitui os dados do aparelho que recebe, e o bichinho vai junto. A chave do Gemini não vai no backup: num aparelho novo, cole-a em **Ajustes**.
+
 ## Privacidade
 
 O código **não** contém peso, altura, idade, nome nem a chave do Gemini. Na primeira abertura o app pede esses dados e os guarda **só no aparelho** (`localStorage`). Quem abrir o mesmo endereço vê um app vazio, pedindo os próprios dados.
 
-Ao usar a IA, vão para o Google: perfil (idade, altura, sexo, pesos recentes, metas), horários da sua janela, restrições, o que você registrou hoje e um resumo dos últimos 7 dias, o texto de *Sobre você* e, conforme o registro, **o áudio** ou **a foto** (não ficam salvos no app). O nome **não** é enviado.
+Ao usar a IA, vão para o Google: perfil (idade, altura, sexo, pesos recentes, metas), horários da sua janela, restrições, o que você registrou hoje e um resumo dos últimos 7 dias, o texto de *Sobre você*, o estágio, a energia e o humor do bichinho (para o coach comentar) e, conforme o registro, **o áudio** ou **a foto** (não ficam salvos no app). O seu nome e o nome do bichinho **não** são enviados.
 
 ## Ativar a IA (Gemini)
 
@@ -113,15 +132,17 @@ Abra <http://localhost:8765>. (`localhost` conta como seguro, então o service w
 Testes automáticos (Node 18+, sem instalar nada):
 
 ```bash
-node --test tests/engine.test.js tests/store.test.js tests/gemini.test.js
+node --test tests/engine.test.js tests/pet.test.js tests/store.test.js tests/gemini.test.js
 ```
 
 ## Estrutura
 
 | Arquivo | Função |
 |---|---|
-| `index.html`, `css/style.css` | Casca e visual (tema claro, escuro ou automático) |
+| `index.html`, `css/style.css` | Casca e visual (tema claro, escuro ou automático; celular e computador) |
 | `js/engine.js` | **Motor**: tamanho da refeição, quanto esperar, cozinha fechada, ações de agora, chá, “tô com fome” |
+| `js/pet.js` | Regras do bichinho: acontecimentos, energia, crescimento, estágios, humor e conquistas (sem tela) |
+| `js/petui.js` | Tela do bichinho: desenho em SVG, cartão, ficha, adoção e avisos |
 | `js/data.js` | Conteúdo: Guia e fontes, restrições, chás, etiquetas, textos fixos |
 | `js/store.js` | Dados no aparelho, migração da versão antiga, restrições da semana, peso, backup |
 | `js/app.js` | Telas: Agora, Diário, Guia, Coach, Ajustes, boas-vindas |
@@ -131,7 +152,7 @@ node --test tests/engine.test.js tests/store.test.js tests/gemini.test.js
 | `js/charts.js` | Gráficos em SVG, sem bibliotecas (anel do jejum, calorias da semana, peso) |
 | `js/ics.js` | Lembrete `.ics` para o calendário |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA (offline e instalação) |
-| `tests/` | Testes do motor, dos dados e do registro com IA (Gemini simulado) |
+| `tests/` | Testes do motor, do bichinho, dos dados e do registro com IA (Gemini simulado) |
 | `tools/gerar-guia.js` | Gera o `GUIA.md` a partir de `js/data.js` |
 | `tools/gerar-icones.py` | Gera os ícones (precisa de Pillow) |
 | `tools/servidor.py` | Servidor local para testar |
