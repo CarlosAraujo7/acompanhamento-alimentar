@@ -75,6 +75,9 @@
     up: '<path d="M6 15l6-6 6 6"/>',
     send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
     flame: '<path d="M12 21c-3.6 0-6-2.5-6-6 0-3.9 3.3-5.7 4-10 2.6 1.6 4.1 4 4.4 6.4.8-.6 1.4-1.6 1.6-2.7C17.8 10.2 18 12 18 15c0 3.5-2.4 6-6 6z"/>',
+    leaf: '<path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15"/><path d="M5 19l7-7"/>',
+    heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0112 7.4 4.3 4.3 0 0119.5 10c0 5.4-7.5 10-7.5 10z"/>',
+    volta: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 010 10h-3"/>',
   };
   const ic = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] || PATHS.info}</svg>`;
 
@@ -156,7 +159,7 @@
     const nome = String(S.state.profile.nome || '').trim().split(/\s+/)[0];
     return nome ? `${g}, ${esc(nome)}` : g;
   }
-  const GEAR = `<button class="icon-btn" data-action="go" data-tab="ajustes" aria-label="Ajustes">${ic('gear')}</button>`;
+  const GEAR = `<button class="icon-btn gear" data-action="go" data-tab="ajustes" aria-label="Ajustes">${ic('gear')}</button>`;
   const topbar = (title, eyebrow = '', right = '') =>
     `<header class="top"><div class="top-l"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1></div><div class="top-r">${right}${GEAR}</div></header>`;
 
@@ -386,16 +389,29 @@
     return `<section class="card tip"><span class="tip-ic">${ic('dica')}</span><div><b>${esc(t)}</b><p class="small muted">${esc(d)}</p></div></section>`;
   }
 
+  /**
+   * No PC: o momento, o plano e o dia à esquerda; bichinho, registrar, peso e dica à direita.
+   * No celular as duas colunas viram uma só (display: contents), na ordem do "order" de cada cartão.
+   */
   function viewAgora() {
     const st = S.status();
+    const pet = window.PetUI ? window.PetUI.card(st) : '';
+    const slot = (cls, html) => (html ? `<div class="slot ${cls}">${html}</div>` : '');
     return `<div class="stack">
       ${topbar(greeting(), esc(fmtDay(U.key())))}
-      ${heroHTML(st)}
-      ${planCard(st)}
-      ${logCta()}
-      ${todayCard()}
-      ${weightMini()}
-      ${tipCard()}
+      <div class="agora-grid">
+        <div class="ag-col ag-main">
+          ${slot('o-hero', heroHTML(st))}
+          ${slot('o-plan', planCard(st))}
+          ${slot('o-today', todayCard())}
+        </div>
+        <div class="ag-col ag-side">
+          ${slot('o-pet', pet)}
+          ${slot('o-cta', logCta())}
+          ${slot('o-weight', weightMini())}
+          ${slot('o-tip', tipCard())}
+        </div>
+      </div>
       <p class="disclaimer">Estimativas aproximadas. O app não substitui médico ou nutricionista.</p>
     </div>`;
   }
@@ -427,6 +443,7 @@
         <div class="dn-mid"><b>${k === hoje ? 'Hoje' : k === U.addDays(hoje, -1) ? 'Ontem' : esc(fmtDay(k))}</b>${k === hoje || k === U.addDays(hoje, -1) ? `<span class="small muted">${esc(fmtDay(k))}</span>` : ''}</div>
         <button class="icon-btn" data-action="day-next" aria-label="Próximo dia" ${k >= hoje ? 'disabled' : ''}>${ic('right')}</button>
       </div>
+      <div class="two-col">
       <section class="card">
         ${list.length ? `<div class="entries">${list.map((e) => entryRow(e, { full: true })).join('')}</div>` : '<p class="muted small">Nada registrado neste dia.</p>'}
         <button class="btn block ghost add-day" data-action="log-open" data-day="${k}">${ic('plus', 'sm')} Adicionar neste dia</button>
@@ -444,7 +461,8 @@
           <div><span>Jejum da noite</span><b>${nf ? U.fmtMs(nf * E.H) : '—'}</b></div>
         </div>
         ${cortes.length ? cortesLine(cortes, hits) : ''}
-      </section>` : ''}`;
+      </section>` : ''}
+      </div>`;
   }
 
   function diarioSemana() {
@@ -463,6 +481,7 @@
         ${C.weekBars(wk)}
         <p class="tiny muted">Faixa = referência ± 150 kcal. Barra âmbar = mais de 10% acima. Hoje ainda está em andamento.</p>
       </section>
+      <div class="two-col">
       <section class="card">
         <div class="card-h"><h2>Médias</h2><span class="small muted">${wk.base ? `${wk.base} dia(s) completo(s)` : 'sem dados'}</span></div>
         <div class="kv">
@@ -479,6 +498,7 @@
         <ul class="cortes-week">${wk.cortes.map((c) => `<li><span>${esc(c.nome)}</span><b class="${c.dias ? 'warn-t' : 'good-t'}">${c.dias ? `${c.dias} ${c.dias > 1 ? 'dias' : 'dia'}` : 'nenhum dia'}</b></li>`).join('')}</ul>
         <p class="tiny muted">Conta em quantos dias aconteceu — não é sequência. Um dia ruim não apaga nada.</p>
       </section>` : ''}
+      </div>
       <button class="btn block" data-action="coach-quick" data-q="Como foi minha semana?">${ic('chat', 'sm')} Pedir a análise da semana ao coach</button>`;
   }
 
@@ -501,7 +521,8 @@
     const e1 = eta(pr.meta1);
     const e2 = eta(pr.metaFinal);
     const goalTxt = (alvo, e) => (kg <= alvo ? 'alcançada ✓' : e ? `${ritmo}: ~${U.dateLabel(e, { month: 'short', year: 'numeric' })}` : `faltam ${U.num(kg - alvo)} kg`);
-    return `<section class="card">
+    return `<div class="two-col wide-first">
+      <section class="card">
         <div class="card-h"><h2>Peso</h2><button class="btn sm" data-action="weight-add">${ic('scale', 'sm')} Pesar</button></div>
         ${ws.length > 1 ? C.weightChart() : '<p class="muted small">Registre o peso de vez em quando (mesmo horário, de manhã) para ver o gráfico.</p>'}
         <div class="kv">
@@ -516,7 +537,8 @@
       <section class="card">
         <div class="card-h"><h2>Histórico</h2></div>
         <ul class="wlist">${ws.slice().reverse().slice(0, 40).map((w) => `<li><span>${U.dateLabel(w.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span><b>${U.num(w.kg)} kg</b>${w.cintura ? `<small>cintura ${U.num(w.cintura)} cm</small>` : '<small></small>'}${w.inicial ? '<small class="muted">inicial</small>' : `<button class="icon-btn sm" data-action="weight-del" data-id="${w.id}" aria-label="Apagar pesagem">${ic('trash', 'sm')}</button>`}</li>`).join('')}</ul>
-      </section>`;
+      </section>
+      </div>`;
   }
 
   // ===========================================================================
@@ -547,8 +569,10 @@
     }).join('');
     return `<div class="stack">
       ${topbar('Guia', 'Como o app decide, e por quê')}
-      <section class="card"><div class="card-h"><h2>As 6 regras</h2></div><ol class="regras">${regras}</ol></section>
-      <div class="accs">${secs}</div>
+      <div class="guia-grid">
+        <section class="card regras-card"><div class="card-h"><h2>As ${D.REGRAS.length} regras</h2></div><ol class="regras">${regras}</ol></section>
+        <div class="accs">${secs}</div>
+      </div>
       <p class="disclaimer">Baseado em estudos e no Guia Alimentar para a População Brasileira. Informação geral: não substitui consulta com médico ou nutricionista.</p>
     </div>`;
   }
@@ -679,6 +703,7 @@
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     return `<div class="stack settings">
       ${topbar('Ajustes', 'Tudo fica só neste aparelho')}
+      <div class="settings-grid">
 
       <section class="card"><div class="card-h"><h2>Você</h2></div>
         <div class="fields">
@@ -722,6 +747,7 @@
         ${sw('settings.evitarCafeina', 'Evito cafeína', 'o app não sugere café, mate nem chá verde')}
         ${sw('settings.refriZero', 'Refri zero liberado no jejum', 'como ponte, não como hábito')}
         ${sw('settings.falar', 'Ler as respostas em voz alta')}
+        ${sw('settings.pet', 'Mostrar o bichinho', 'ele cresce quando você registra e segue o plano')}
       </section>
 
       <section class="card"><div class="card-h"><h2>IA (Gemini)</h2></div>
@@ -758,6 +784,7 @@
         <p class="tiny muted">O backup não leva a chave da API nem a conversa com o coach.</p>
         <button class="btn danger ghost" data-action="reset">Apagar tudo deste aparelho</button>
       </section>
+      </div>
 
       <p class="disclaimer">E agora? · versão 3. Estimativas aproximadas; não substitui médico ou nutricionista. Se você usa insulina ou remédio para diabetes, está grávida ou já teve transtorno alimentar, fale com o médico antes de fazer jejum.</p>
     </div>`;
@@ -777,6 +804,7 @@
       const el = $('#chat');
       if (el) el.scrollTop = el.scrollHeight;
     }
+    if (window.PetUI) window.PetUI.flushNews();
   }
 
   function go(tab, opts = {}) {
@@ -1017,6 +1045,7 @@
     closeSheet(true);
     render();
     toast('Pronto! Conte a primeira refeição quando comer.');
+    if (window.PetUI) window.PetUI.maybeAdopt();
   }
 
   /** Para quem vinha da versão antiga: o que mudou + confirmar janela, cafeína e restrições. */
@@ -1327,6 +1356,7 @@
       S.save();
       closeSheet(true);
       render();
+      if (window.PetUI) window.PetUI.maybeAdopt();
     },
   };
 
@@ -1460,6 +1490,12 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') dismissSheet();
+    // N = registrar o que comeu (fora de campos de texto e sem folha aberta)
+    const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+    if ((e.key === 'n' || e.key === 'N') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !$('#modal-root').firstChild && S.state.profile.ok) {
+      e.preventDefault();
+      actions['log-open']();
+    }
     if (e.target.id === 'coach-input' && e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) {
       e.preventDefault();
       const f = $('.composer');

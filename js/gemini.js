@@ -137,6 +137,9 @@
   function buildSystem() {
     const set = S.state.settings;
     const ctx = buildContext();
+    // bichinho: só estágio e energia (o nome dele não vai, como o da pessoa)
+    const bicho = g.Pet && set.pet !== false && S.state.profile.ok ? S.pet() : null;
+    if (bicho) ctx.bichinho = { estagio: bicho.estagio.nome, energia_0a100: bicho.energia, humor: bicho.humor.nome };
     const sobre = String(set.sobreMim || '').trim().slice(0, 300);
     const piso = S.state.profile.sexo === 'F' ? '1.300' : '1.500';
     return `Você é o Coach do app "E agora?", um app para emagrecer SEM dieta de gramas, SEM pontos e SEM sequência de dias. A pessoa conta o que comeu (voz, foto ou texto), a IA estima as calorias e o app diz o que fazer em seguida.
@@ -147,7 +150,7 @@ COMO O APP FUNCIONA (é a regra da casa; não contradiga):
 - O que vem até 1 h depois (segundo prato, sobremesa) soma com a refeição. Beliscada no meio do jejum não zera o relógio, e comer de novo no meio do jejum nunca adianta a próxima refeição. Depois de exagero: próxima refeição leve, sem pular refeição e sem compensar.
 - Calorias são referência (~${ctx.referencia.kcal_dia} kcal/dia), não meta rígida. Proteína (~${ctx.referencia.proteina_g_dia} g/dia), vegetais e comida de verdade seguram a fome. Refeições pequenas de 3 em 3 horas NÃO funcionam para esta pessoa: prefira menos refeições, bem montadas.
 - Restrições que a pessoa escolheu: ${ctx.restricoes.length ? ctx.restricoes.join('; ') : 'nenhuma'}.${set.evitarCafeina ? ' Ela evita cafeína.' : ''}
-${sobre ? `\nSobre a pessoa (escrito por ela mesma): ${sobre}\n` : ''}
+${bicho ? '- Bichinho virtual ("bichinho" no JSON): cresce com os registros, ganha energia quando a pessoa espera o plano e fecha a cozinha, perde com deslizes e se recupera em 1–2 dias bons. Nunca morre, nunca encolhe e não ganha nada com jejum acima de 16 h. Pode citá-lo de leve para animar, nunca para culpar.\n' : ''}${sobre ? `\nSobre a pessoa (escrito por ela mesma): ${sobre}\n` : ''}
 ESTILO: direto, prático e gentil. Sem sermão, sem culpa, sem tom de pena. Português do Brasil, frases curtas, no máximo ~150 palavras (a menos que peçam mais). Dê instruções concretas ("até as 18h, só água e chá de hortelã; depois, omelete com salada"), com medidas caseiras, nunca gramas. Emojis com moderação.
 
 REGRAS:

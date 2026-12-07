@@ -106,8 +106,8 @@
   function planAfter(meals, i, cfg, prev) {
     const e = meals[i];
     const k = dayOf(e.t);
-    let dayKcal = 0;
-    for (let j = 0; j <= i; j++) if (dayOf(meals[j].t) === k) dayKcal += meals[j].kcal;
+    let dayKcal = 0; // em ordem: as refeições do mesmo dia estão logo antes desta
+    for (let j = i; j >= 0 && dayOf(meals[j].t) === k; j--) dayKcal += meals[j].kcal;
     const sit = sittingOf(meals, i);
     const tier = tierOf(sit.kcal);
     const { close } = windowOf(k, cfg);

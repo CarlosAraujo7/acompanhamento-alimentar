@@ -10,7 +10,7 @@ globalThis.localStorage = {
   removeItem: (k) => mem.delete(k),
 };
 const root = path.join(__dirname, '..');
-for (const f of ['util', 'data', 'engine', 'store', 'gemini']) require(path.join(root, `js/${f}.js`));
+for (const f of ['util', 'data', 'engine', 'pet', 'store', 'gemini']) require(path.join(root, `js/${f}.js`));
 const { U, Store: S, Gemini: G } = globalThis;
 
 S.load();
@@ -65,6 +65,17 @@ test('prompts montam sem erro e nunca levam a chave', () => {
   assert.ok(!a.includes('CHAVE-DE-TESTE') && !c.includes('CHAVE-DE-TESTE'));
   assert.match(a, /NUNCA cite horários/);
   assert.match(c, /nunca mais que 16 h/);
+  assert.ok(!c.includes('"bichinho"'), 'antes dos primeiros passos, sem bichinho');
+  // com o perfil pronto, o coach recebe o estágio e a energia do bichinho, mas não o nome dele
+  S.state.profile.ok = true;
+  S.state.pet.nome = 'NomeDoBichinho';
+  const c2 = G.buildSystem();
+  assert.match(c2, /"bichinho":\{"estagio":"Semente","energia_0a100":\d+/);
+  assert.ok(!c2.includes('NomeDoBichinho'));
+  S.state.settings.pet = false;
+  assert.ok(!G.buildSystem().includes('"bichinho"'), 'bichinho desligado nos ajustes');
+  S.state.settings.pet = true;
+  S.state.profile.ok = false;
 });
 
 test('caminho completo: analyze() com o Gemini simulado', async () => {

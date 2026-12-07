@@ -36,6 +36,7 @@
         sobreMim: '',
         falar: false,
         notif: false,
+        pet: true, // mostrar o bichinho
         visto: {},
       },
       // log = tudo o que você comeu: [{ id, t, criado, src, titulo, itens:[...], kcal, p, c, f, fibra, sodio, tags, ia }]
@@ -43,6 +44,8 @@
       weights: [],
       chat: [],
       notified: {},
+      // bichinho (js/pet.js): o crescimento máximo e as conquistas ficam guardados porque nunca voltam
+      pet: { nome: '', cor: 'salvia', nascido: 0, xpMax: 0, estagioVisto: 0, conquistas: {} },
     };
   }
 
@@ -274,7 +277,6 @@
     return a.length ? a.reduce((s, w) => s + w.kg, 0) / a.length : null;
   }
 
-  /** Tendência em kg/semana (negativo = perdendo), por regressão nos últimos 28 dias. */
   /** Pesagens das últimas 4 semanas como [dia, kg] (dia contado da primeira pesagem). */
   function trendPoints() {
     const w = weightsSorted();
@@ -326,6 +328,58 @@
   function removeWeight(id) {
     state.weights = state.weights.filter((w) => w.id !== id || w.inicial);
     save();
+  }
+
+  // ===========================================================================
+  // Bichinho
+  // ===========================================================================
+  let rev = 0; // muda a cada gravação: o bichinho só refaz a conta quando os dados mudam
+  let petCache = null;
+  let petNews = [];
+
+  /**
+   * O bichinho agora (conta em js/pet.js). Guarda o que nunca volta: o maior crescimento, o estágio já
+   * comemorado e as conquistas. O que for novidade (estágio novo, conquista) fica em takePetNews() para a tela avisar.
+   */
+  function pet(now = Date.now()) {
+    const P = g.Pet;
+    const c = cfg();
+    const key = [rev, c.abre, c.fecha, c.ref, Math.floor(now / (5 * E.MIN))].join('|');
+    if (!petCache || petCache.key !== key) {
+      const mine = cortesList();
+      petCache = {
+        key,
+        evs: P.eventos({
+          log: state.log, cfg: c, desde: state.pet.nascido, now, weights: state.weights,
+          hits: (e) => corteHits(e, c), temCortes: mine.some((x) => x.id !== 'madrugada'),
+        }),
+      };
+    }
+    const p = P.calc({ log: state.log, cfg: c, weights: state.weights, profile: state.profile, pet: state.pet, now }, petCache.evs);
+    const pt = state.pet;
+    let changed = false;
+    if (p.xpMax > pt.xpMax) {
+      pt.xpMax = p.xpMax;
+      changed = true;
+    }
+    if (p.estagio.i > pt.estagioVisto) {
+      petNews.push({ tipo: 'estagio', estagio: p.estagio });
+      pt.estagioVisto = p.estagio.i;
+      changed = true;
+    }
+    if (p.novas.length) {
+      for (const id of p.novas) pt.conquistas[id] = now;
+      petNews.push({ tipo: 'conquistas', ids: p.novas.slice() });
+      changed = true;
+    }
+    if (changed) save();
+    return p;
+  }
+
+  function takePetNews() {
+    const out = petNews;
+    petNews = [];
+    return out;
   }
 
   // ===========================================================================
@@ -429,6 +483,22 @@
   // ===========================================================================
   // Carregar, salvar, backup
   // ===========================================================================
+  function cleanPet(x) {
+    const P = g.Pet;
+    const pt = x && typeof x === 'object' ? x : {};
+    const cq = pt.conquistas && typeof pt.conquistas === 'object' && !Array.isArray(pt.conquistas) ? pt.conquistas : {};
+    const conquistas = {};
+    for (const [id, t] of Object.entries(cq)) if (!P || P.CONQUISTAS.some((q) => q.id === id)) conquistas[id] = Number(t) || Date.now();
+    return {
+      nome: String(pt.nome || '').trim().slice(0, 24),
+      cor: !P || P.CORES.some((c) => c.id === pt.cor) ? pt.cor || 'salvia' : 'salvia',
+      nascido: Number(pt.nascido) > 0 ? Number(pt.nascido) : Date.now(),
+      xpMax: Math.max(0, Number(pt.xpMax) || 0),
+      estagioVisto: Math.max(0, Math.floor(Number(pt.estagioVisto) || 0)),
+      conquistas,
+    };
+  }
+
   function normalize(data) {
     const base = defaults();
     deepMerge(base, data || {});
@@ -444,6 +514,7 @@
     base.weights = (Array.isArray(base.weights) ? base.weights : []).filter((w) => w && Number(w.kg) > 0 && w.date);
     base.chat = (Array.isArray(base.chat) ? base.chat : []).slice(-60);
     if (!base.notified || typeof base.notified !== 'object') base.notified = {};
+    base.pet = cleanPet(base.pet);
     base.v = V;
     return base;
   }
@@ -474,6 +545,7 @@
   }
 
   function save() {
+    rev++;
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
     } catch (e) {
@@ -532,5 +604,6 @@
     ref, cfg, status, planOf, today, dayEntries, daySummary,
     cortesList, corteHits, cortesOfDay, weekStats,
     weightsSorted, currentWeight, bmi, ma7, trend, trendDays, setWeight, removeWeight,
+    pet, takePetNews,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

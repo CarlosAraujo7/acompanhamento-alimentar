@@ -13,6 +13,7 @@ const root = path.join(__dirname, '..');
 require(path.join(root, 'js/util.js'));
 require(path.join(root, 'js/data.js'));
 require(path.join(root, 'js/engine.js'));
+require(path.join(root, 'js/pet.js'));
 require(path.join(root, 'js/store.js'));
 const { U, Engine: E, Store: S } = globalThis;
 
@@ -140,4 +141,45 @@ test('restrições: etiquetas viram cortes e a semana conta dias, não sequênci
   const w2 = S.weekStats();
   assert.equal(w2.cortes.find((c) => c.id === 'refri').dias, 1);
   assert.equal(w2.cortes.find((c) => c.id === 'ultra').dias, 1);
+});
+
+test('bichinho: guarda o maior crescimento e as conquistas, avisa uma vez só e não vai sem nome errado no backup', () => {
+  fresh(null);
+  const st = S.state;
+  st.profile.ok = true;
+  st.pet.nascido = at('2026-12-01', '00:00');
+  const dia = (k) => [{ t: at(k, '11:30'), kcal: 500 }, { t: at(k, '15:30'), kcal: 600 }, { t: at(k, '19:30'), kcal: 500 }];
+  S.commit({ entries: [{ t: at('2026-12-01', '19:30'), kcal: 600 }, ...dia('2026-12-02'), ...dia('2026-12-03')] });
+  const now = at('2026-12-04', '09:00');
+  const p = S.pet(now);
+  assert.ok(p.xp >= 30, `crescimento ${p.xp}`);
+  assert.equal(st.pet.xpMax, p.xpMax);
+  assert.ok(st.pet.conquistas.primeiro && st.pet.conquistas.noite1);
+  const news = S.takePetNews();
+  assert.ok(news.some((n) => n.tipo === 'conquistas' && n.ids.includes('espera1')));
+  assert.ok(news.some((n) => n.tipo === 'estagio' && n.estagio.id === p.estagio.id));
+  S.pet(now);
+  assert.equal(S.takePetNews().length, 0, 'a mesma novidade não volta');
+  // apagar os registros não faz o bichinho encolher nem tira conquista
+  for (const e of st.log.slice()) S.remove(e.id);
+  const p2 = S.pet(now);
+  assert.equal(p2.estagio.id, p.estagio.id);
+  assert.ok(st.pet.conquistas.espera1);
+  // o backup leva o bichinho (sem a chave); importar mantém
+  st.pet.nome = 'Broto';
+  st.settings.apiKey = 'CHAVE-SECRETA';
+  const json = S.exportJSON();
+  assert.ok(!json.includes('CHAVE-SECRETA'));
+  S.importJSON(json);
+  assert.equal(S.state.pet.nome, 'Broto');
+  assert.equal(S.state.pet.xpMax, p.xpMax);
+});
+
+test('bichinho: dados estranhos no aparelho são limpos', () => {
+  const st = fresh({ v: 3, profile: { ok: true }, settings: {}, log: [], weights: [], pet: { nome: '  x'.repeat(30), cor: 'neon', xpMax: -5, conquistas: { inventada: 1, primeiro: 'abc' } } });
+  assert.equal(st.pet.cor, 'salvia');
+  assert.equal(st.pet.xpMax, 0);
+  assert.ok(st.pet.nome.length <= 24);
+  assert.deepEqual(Object.keys(st.pet.conquistas), ['primeiro']);
+  assert.ok(st.pet.nascido > 0);
 });

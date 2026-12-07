@@ -104,6 +104,8 @@
     jejum_diabetes: { nome: 'NIDDK: jejum com segurança no diabetes', url: 'https://www.niddk.nih.gov/health-information/professionals/diabetes-discoveries-practice/fasting-safely-with-diabetes' },
     jejum_quem: { nome: 'NIDDK: jejum intermitente — para quem não é indicado', url: 'https://www.niddk.nih.gov/health-information/professionals/diabetes-discoveries-practice/patients-intermittent-fasting' },
     miojo: { nome: 'Rótulo do macarrão instantâneo sabor galinha caipira 85 g (Open Food Facts)', url: 'https://world.openfoodfacts.org/product/7891079000229/' },
+    automonitorar: { nome: 'Anotar o que come e se pesar ajuda a emagrecer: revisão sistemática (Journal of the American Dietetic Association, 2011)', url: 'https://pubmed.ncbi.nlm.nih.gov/21185970/' },
+    gamificacao: { nome: 'Jogos e recompensas em apps e atividade física: meta-análise de ensaios randomizados (Journal of Medical Internet Research, 2022)', url: 'https://www.jmir.org/2022/1/e26779' },
   };
 
   // ---- As regras em uma tela ------------------------------------------------------------------
@@ -144,6 +146,33 @@
         ['nota', 'Calorias aqui são informação, não meta rígida. A referência diária (Ajustes) é seu gasto estimado menos ~600 kcal: um déficit moderado, que rende algo como 0,5 a 0,8 kg por semana.'],
       ],
       fontes: ['tre_jama', 'tre_nejm'],
+    },
+    {
+      id: 'bichinho',
+      icone: '🌱',
+      titulo: 'Seu bichinho',
+      blocos: [
+        ['p', 'O bichinho mostra, sem números, como o plano está indo. Ele tem duas medidas, separadas de propósito:'],
+        ['ul', [
+          '**Crescimento:** soma a cada refeição registrada (inclusive o deslize), a cada espera cumprida e a cada noite de cozinha fechada. **Nunca diminui.** Os estágios: semente, broto, muda, ramo, botão e flor.',
+          '**Energia (0 a 100):** mostra só os últimos dias. Cada acontecimento pesa metade a cada ~36 h, então um dia ruim derruba e um ou dois dias no plano recuperam.',
+        ]],
+        ['tabela', [
+          ['Dá energia', 'Tira energia'],
+          ['Registrar o que comeu (+1)', 'Beliscar no meio do jejum (−3)'],
+          ['Esperar o tempo do plano (+6)', 'Comer no meio do jejum (−10)'],
+          ['Jejum da noite cumprido (+10)', 'Comer com a cozinha fechada (−12)'],
+          ['Proteína ou vegetais no prato (+2)', 'Quebrar o jejum da noite antes de 12 h (−5)'],
+          ['Dia com a cozinha fechada no horário (+4)', 'Furar uma restrição (−5, uma vez por dia)'],
+          ['Dia sem furar restrição (+4)', 'Refeição pesada, acima de 1.100 kcal (−4)'],
+          ['Dia perto da referência de calorias (+3)', 'Dia bem acima da referência (−5)'],
+        ]],
+        ['p', '**Por que registrar o deslize faz crescer:** anotar o que come é um dos hábitos mais ligados à perda de peso. O que atrapalha é esconder o deslize, não o deslize.'],
+        ['p', '**Por que não tem sequência:** o "já estraguei tudo" depois de um escorregão é o que costuma virar exagero, e quem segue regras flexíveis se sai melhor que quem segue regras rígidas. Aqui nenhum dia zera nada, e passar dias sem registrar só deixa o bichinho com saudade.'],
+        ['nota', 'Segurança: o bichinho nunca morre e **não ganha nada** com jejum acima de 16 h nem com dia de pouquíssima comida (menos de 60% da referência). Se ele estiver sem energia, a saída é a próxima refeição no plano, nunca pular refeição.'],
+        ['p', 'Nos estudos, jogos e recompensas em apps de saúde ajudam um pouco a manter um hábito (efeito pequeno a moderado). Use o bichinho como lembrete, não como cobrança. Dá para desligar em **Ajustes**.'],
+      ],
+      fontes: ['automonitorar', 'flexivel', 'gamificacao'],
     },
     {
       id: 'frequencia',
