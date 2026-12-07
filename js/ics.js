@@ -1,21 +1,12 @@
 /*
- * Lembretes em arquivo .ics (calendário). Importado no Google Agenda / Calendário do celular,
- * os alarmes tocam mesmo com o app fechado — notificações de PWA sem servidor não são confiáveis.
+ * Lembrete em arquivo .ics (calendário). Importado no Google Agenda / Calendário do celular, o alarme toca
+ * mesmo com o app fechado — notificação de PWA sem servidor não é confiável com o app fechado.
  */
 (function (g) {
   'use strict';
   const U = g.U;
-  const S = g.Store;
-  const P = g.PlanData;
 
-  const ymd = (k) => k.replace(/-/g, '');
-  const hms = (hhmm) => hhmm.replace(':', '') + '00';
-  const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-
-  function addMinutes(hhmm, delta) {
-    const t = ((U.minutes(hhmm) + delta) % 1440 + 1440) % 1440;
-    return `${U.pad(Math.floor(t / 60))}:${U.pad(t % 60)}`;
-  }
+  const stamp = (t) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
 
   // RFC 5545: escapar \ ; , e quebras de linha em campos TEXT
   const txt = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
@@ -41,15 +32,14 @@
     return out.join('\r\n');
   }
 
-  function event(uid, title, hhmm, desc, dur = 20) {
-    const k = U.key();
-    return [
+  /** Um evento único (horário em UTC) com alarme na hora. */
+  function build({ title, start, desc = '', minutes = 10 }) {
+    const ev = [
       'BEGIN:VEVENT',
-      `UID:${uid}@plano-emagrecer`,
-      `DTSTAMP:${stamp()}`,
-      `DTSTART:${ymd(k)}T${hms(hhmm)}`,
-      `DURATION:PT${dur}M`,
-      'RRULE:FREQ=DAILY',
+      `UID:${start}-${U.uid()}@e-agora`,
+      `DTSTAMP:${stamp(Date.now())}`,
+      `DTSTART:${stamp(start)}`,
+      `DURATION:PT${minutes}M`,
       `SUMMARY:${txt(title)}`,
       `DESCRIPTION:${txt(desc)}`,
       'BEGIN:VALARM',
@@ -58,25 +48,13 @@
       'TRIGGER:PT0M',
       'END:VALARM',
       'END:VEVENT',
-    ]
-      .map(fold)
-      .join('\r\n');
+    ].map(fold);
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//E agora//PT-BR//', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
   }
 
-  function build() {
-    const set = S.state.settings;
-    const ev = [];
-    for (const m of P.MEALS) {
-      const t = S.mealTime(m);
-      ev.push(event(`meal-${m.id}`, `${m.icone} ${m.nome}`, t, `Hora de comer. ${m.dica}`));
-    }
-    ev.push(event('agua-1', '💧 Água: 500 ml', addMinutes(S.mealTime(P.MEALS[0]), -30), 'Antes da primeira refeição.', 5));
-    ev.push(event('agua-2', '💧 Água: 500 ml', '15:00', 'Meta do dia: ' + set.agua + ' ml.', 5));
-    ev.push(event('agua-3', '💧 Água: 500 ml', '18:00', 'Meta do dia: ' + set.agua + ' ml.', 5));
-    ev.push(event('walk', '🚶 Caminhada', '17:30', 'Meta: ' + set.caminhada + ' min em ritmo de conversa.', set.caminhada));
-    ev.push(event('close', '🔒 Cozinha fechada', set.cozinhaFecha, 'Depois disso: só água, chá ou gelatina zero. Feche o dia no app.', 5));
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plano Emagrecer//PT-BR//', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Plano alimentar', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+  function download(opts) {
+    U.download(`lembrete-${U.hhmm(opts.start).replace(':', 'h')}.ics`, 'text/calendar', build(opts));
   }
 
-  g.ICS = { build, download: () => U.download('plano-lembretes.ics', 'text/calendar;charset=utf-8', build()) };
-})(window);
+  g.ICS = { build, download };
+})(typeof window !== 'undefined' ? window : globalThis);

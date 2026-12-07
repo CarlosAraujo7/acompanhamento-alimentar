@@ -1,13 +1,19 @@
-/* Service worker: rede primeiro (sempre a versão mais nova), cache como reserva offline. */
-const CACHE = 'plano-v2';
+/* Service worker: rede primeiro (sempre a versão mais nova), cache como reserva offline.
+ * "no-cache" faz o navegador conferir com o servidor (resposta 304 se nada mudou), então uma
+ * atualização publicada aparece no próximo carregamento, sem esperar o cache HTTP do GitHub Pages vencer. */
+const CACHE = 'eagora-v4';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/util.js', 'js/data.js', 'js/store.js', 'js/charts.js', 'js/gemini.js', 'js/voice.js', 'js/ics.js', 'js/app.js', 'js/voiceui.js',
+  'js/util.js', 'js/data.js', 'js/engine.js', 'js/store.js', 'js/charts.js', 'js/gemini.js', 'js/voice.js', 'js/ics.js', 'js/app.js', 'js/logui.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -24,8 +30,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // Gemini e outras origens passam direto
 
+  // navegação não aceita RequestInit junto com o Request original: refaz pela URL
+  const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
   e.respondWith(
-    fetch(req)
+    fresh
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

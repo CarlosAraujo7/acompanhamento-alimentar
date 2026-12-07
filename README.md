@@ -1,95 +1,143 @@
-# Plano de Emagrecimento (PWA)
+# E agora? (PWA)
 
-App instalável no celular para seguir o plano alimentar restrito: diário com horários, **registro por voz** (comida, água, treino, peso), água/movimento/refri zero, botão de fissura, gráfico de peso, previsão de metas, pontos e sequência, e um coach com IA (Gemini).
+App instalável no celular para emagrecer **sem dieta de gramas, sem pontos e sem sequência de dias**.
 
-O plano completo está em [PLANO.md](PLANO.md). Tudo roda no navegador, sem servidor e sem build: são só arquivos estáticos.
+Você conta o que comeu, do jeito que foi: por voz, foto, texto ou só escolhendo o tamanho. Por exemplo: *“acabei de comer 3 miojos de galinha caipira”*. A IA estima as calorias e o app responde o que fazer agora:
 
-Navegação: **Hoje · Progresso · 🎙️ (registro por voz) · Plano · Coach**. Os **Ajustes** ficam na engrenagem do canto superior direito de cada tela.
+> **Refeição pesada (~1.140 kcal) e muito salgada.**
+> **Agora:** 500 ml de água e 10–15 min de caminhada leve.
+> **Até 20:00:** jejum; só água, chá de hortelã ou café puro.
+> **20:00:** refeição leve, como omelete de 3 ovos com tomate e salada grande. Evite massa e pão.
+> **21:30:** a cozinha fecha.
+
+Tudo roda no navegador, sem servidor e sem build: são só arquivos estáticos.
+
+Navegação: **Agora · Diário · ➕ (registrar) · Guia · Coach**. Os **Ajustes** ficam na engrenagem do canto superior direito.
+
+## Como o app decide
+
+As regras estão explicadas, com as fontes, na aba **Guia** do app e em [GUIA.md](GUIA.md). Em resumo:
+
+| Refeição | Calorias | Até a próxima |
+|---|---|---|
+| Beliscada | até 250 kcal | 3 h |
+| Normal | 250 a 650 kcal | 4 h |
+| Cheia | 650 a 1.100 kcal | 6 h |
+| Pesada | acima de 1.100 kcal | 8 h |
+
+- O que vier até 1 h depois (segundo prato, sobremesa) **soma com a refeição**.
+- Beliscada no meio do jejum **não zera o relógio**, e comer de novo no meio do jejum **nunca adianta** a próxima refeição.
+- **A cozinha fecha à noite** no horário que você escolher. Se a próxima refeição cairia depois disso, fica para amanhã, com um jejum noturno de 12 a 16 h. Se o dia ainda está leve, o app marca um **jantar leve** antes.
+- Água, chá sem açúcar, café puro e refri zero **não quebram o jejum**.
+- O app **nunca** sugere mais de 16 h sem comer, nem “compensar” um exagero.
+- Calorias são **informação**, não meta rígida. A referência diária é o gasto estimado (Mifflin-St Jeor × atividade) menos ~600 kcal, com piso de segurança.
+
+Os horários vêm de um motor simples (`js/engine.js`), que funciona **sem internet e sem IA**. A IA só estima as calorias, marca as características (ultraprocessado, muito sal, pouca proteína…), comenta e sugere o que comer. Ela não decide horários.
+
+## Restrições (o que você quer cortar)
+
+Em **Ajustes → O que você quer cortar** você escolhe, por exemplo: refrigerante comum, doces, frituras, delivery, ultraprocessados, álcool ou comer depois da cozinha fechar. Também dá para escrever outra coisa.
+
+Quando uma refeição fura uma restrição, ela aparece marcada (“furou: Frituras”). Na semana, o app conta **em quantos dias** aconteceu, nunca uma sequência: um dia ruim não apaga nada.
 
 ## Instalar no celular
 
-O celular só instala PWA e ativa o modo offline se o site estiver em **HTTPS**. Hospede a pasta em um destes (todos gratuitos):
+O celular só instala PWA e ativa o modo offline se o site estiver em **HTTPS**. O jeito mais simples (e gratuito):
 
-**GitHub Pages (recomendado)**
-1. Crie um repositório (pode ser só `plano`) e envie o conteúdo desta pasta. O arquivo `.gitignore` já deixa de fora `.claude/` (configuração local do editor).
+**GitHub Pages**
+1. Envie o conteúdo desta pasta para um repositório no GitHub.
 2. No repositório: *Settings → Pages → Build and deployment → Source: Deploy from a branch → `main` / `(root)` → Save*.
 3. Em ~1 minuto o app fica em `https://SEU-USUARIO.github.io/NOME-DO-REPO/`. Abra esse endereço no celular.
 
-> O plano gratuito do Pages exige repositório **público**. Isso é seguro aqui: o código não tem dado pessoal (veja abaixo). Todos os caminhos são relativos, então funciona em subpasta (`/NOME-DO-REPO/`) sem ajuste.
+> O Pages gratuito exige repositório **público**. Isso é seguro aqui: o código não tem dado pessoal (veja abaixo). Todos os caminhos são relativos, então funciona em subpasta sem ajuste.
 >
-> Para atualizar depois: envie os arquivos novos. O service worker busca a versão nova ao abrir o app com internet (se o celular insistir na antiga, feche e abra de novo).
+> Para atualizar: envie os arquivos novos. O app confere a versão no servidor sempre que abre com internet.
 
-Alternativas: Netlify Drop (<https://app.netlify.com/drop>, arrastar a pasta) ou Cloudflare Pages, sem comando de build.
+Alternativas sem comando de build: Netlify Drop (<https://app.netlify.com/drop>, arrastar a pasta) ou Cloudflare Pages.
 
 Depois de abrir no celular:
-- **Android (Chrome):** menu ⋮ → *Instalar app* (ou use o botão em Ajustes).
+- **Android (Chrome):** menu ⋮ → *Instalar app*.
 - **iPhone (Safari):** Compartilhar → *Adicionar à Tela de Início*.
 
-## Privacidade: o que fica no repositório público
+## Privacidade
 
-O código **não** contém peso, altura, idade, nome, medicação nem a chave do Gemini. Na primeira abertura o app pede esses dados e os guarda **só no armazenamento do aparelho** (`localStorage`). Quem abrir o mesmo endereço vê um app vazio, pedindo os próprios dados.
+O código **não** contém peso, altura, idade, nome nem a chave do Gemini. Na primeira abertura o app pede esses dados e os guarda **só no aparelho** (`localStorage`). Quem abrir o mesmo endereço vê um app vazio, pedindo os próprios dados.
 
-O que é público: o plano alimentar (calorias, receitas, regras) e o código. Se isso já for demais para você, use repositório privado (Pages privado exige plano pago) ou outro host.
+Ao usar a IA, vão para o Google: perfil (idade, altura, sexo, pesos recentes, metas), horários da sua janela, restrições, o que você registrou hoje e um resumo dos últimos 7 dias, o texto de *Sobre você* e, conforme o registro, **o áudio** ou **a foto** (não ficam salvos no app). O nome **não** é enviado.
 
 ## Ativar a IA (Gemini)
 
-1. Crie uma chave em <https://aistudio.google.com/apikey>.
-2. No app: **Ajustes → Coach (Gemini) → cole a chave → Testar conexão**.
+1. Crie uma chave grátis em <https://aistudio.google.com/apikey>.
+2. No app: **Ajustes → IA (Gemini) → cole a chave → Testar conexão**.
 
-**Modelo:** deixe em `auto`. O app pergunta ao Google quais modelos a *sua* chave enxerga e usa o melhor disponível; se um falhar (sobrecarga, sem cota, saiu do ar), tenta de novo e passa para o próximo sozinho. Os nomes de modelo mudam com frequência (o antigo padrão `gemini-3.7-flash` não existe na API e fazia o coach falhar), por isso não há mais um nome fixo. Se algo falhar, **Ajustes → Diagnóstico** testa cada modelo e mostra o motivo exato.
+- **Modelo:** deixe em *Automático*. O app pergunta ao Google quais modelos a sua chave enxerga, usa o melhor disponível e, se um falhar, passa para o próximo. **Ajustes → Diagnóstico** mostra o motivo exato de qualquer falha.
+- A chave fica só no aparelho e vai no cabeçalho `x-goog-api-key`, nunca na URL. **Nunca coloque a chave no código nem no repositório.** Ela não entra no backup exportado.
+- Se restringir a chave no Google Cloud por “referenciador HTTP”, libere o endereço do seu Pages (`https://SEU-USUARIO.github.io/*`), senão toda chamada dá 403.
+- Sem chave, o app continua funcionando com o registro **No olho**: você escolhe o tamanho (beliscada, normal, cheia, exagerei) e o plano sai do mesmo jeito.
 
-- A chave é guardada no `localStorage` do aparelho e enviada no cabeçalho `x-goog-api-key`. **Nunca coloque a chave no código nem em repositório.** Ela não entra no backup exportado.
-- Se você restringir a chave no Google Cloud, **não use restrição de "referenciador HTTP" sem liberar o endereço do seu GitHub Pages** (`https://SEU-USUARIO.github.io/*`): senão toda chamada dá 403. Restringir por API (só *Generative Language API*) e definir cota/alerta de gasto é seguro.
-- Ao usar a IA, são enviados ao Google: metas, idade, altura, IMC, o que você registrou hoje, resumo dos últimos 7 dias, pesos recentes, o texto de *Sobre você* e, no registro por voz, **o áudio gravado** (ele não fica salvo no app). **Não** é enviado o nome.
+## Registrar o que comeu
 
-## Registro por voz
+Toque no **➕** (ou em *Registrar*) e escolha:
 
-Toque no 🎙️ (botão central da barra, ou **Contar por voz** na tela Hoje) e fale, por exemplo:
+- **Falar:** grave do jeito que fala (“no almoço comi arroz, feijão, um bife e salada”).
+- **Foto:** do prato, da embalagem ou do cardápio. Dá para acrescentar um detalhe (“comi só metade”).
+- **Escrever:** o mesmo, digitado.
+- **No olho:** sem IA; escolha o tamanho e ajuste as calorias se quiser.
 
-- “Hoje comi dois ovos e um copo de 200 ml de leite com Nescau”
-- “No almoço: 150 g de frango, salada e 4 colheres de arroz”
-- “Bebi 500 ml de água e fiz 20 minutos de agachamento e flexão”
-- “Tomei uma lata de refri zero” · “Me pesei agora: 92,4”
+Antes de gravar, a tela **Confere aí** mostra os itens e as calorias (dá para editar), o dia e a hora, e uma prévia do que muda no plano. Se a IA ficou em dúvida, ela pergunta (“a batata era porção pequena ou média?”). Depois de registrar há **Desfazer**. Toque em qualquer registro do dia para editar ou excluir.
 
-A IA transcreve, separa em itens, estima calorias e macros e sugere a refeição pelo horário. Antes de gravar você **confere e edita** (nome, refeição, calorias, “fora do plano”), e depois do registro há **Desfazer**.
+Também dá para registrar o peso falando (“me pesei: 98,4”) ou em **Diário → Peso → Pesar**.
 
-- Itens que o plano não permite (ex.: achocolatado) vêm marcados como **fora do plano** com o motivo; contam nas calorias e tiram os pontos de “cozinha fechada”. Você pode desmarcar.
-- O que você conta **substitui** o plano marcado naquela refeição (não soma os dois). Remover os itens (✕) volta ao plano.
-- Treinos somam no **movimento** (junto com a caminhada) para a meta e os pontos. As calorias gastas são só estimativa e **não** viram crédito para comer.
-- Sem microfone (ou sem permissão), use **Prefiro digitar**. Se a IA falhar, o áudio fica na tela: **Tentar de novo** sem regravar. Também dá para **Registrar manualmente**.
-- Em **Ajustes → Voz** dá para ligar a leitura das respostas em voz alta (voz do aparelho, funciona offline).
-- Estimativas de calorias são aproximadas: ajuste os números quando souber melhor.
+## Avisos
 
-## Lembretes
+- No plano há **Lembrete no calendário**: baixa um `.ics` com alarme para a hora em que o jejum acaba. É o jeito garantido de ser avisado com o app fechado.
+- **Avisar aqui** usa as notificações do navegador (funcionam com o app aberto ou em segundo plano; com o app fechado, o celular pode não entregar).
 
-Notificações de PWA sem servidor não são confiáveis com o app fechado. O jeito seguro: **Ajustes → Baixar lembretes (.ics)** e abrir o arquivo no calendário do celular. Ele cria alarmes diários para cada refeição, água, caminhada e cozinha fechada (horários seguem os que você configurou). Se mudar os horários, baixe e importe de novo.
+## Quem usava a versão antiga
+
+Ao abrir a versão nova, os dados são convertidos sozinhos: as refeições marcadas e as comidas contadas viram registros, e os pesos continuam. Pontos e sequência saem. Uma cópia intacta da versão antiga fica guardada em **Ajustes → Dados**. Na primeira abertura, a tela **O app mudou** pede para conferir os horários e as restrições.
 
 ## Seus dados
 
-- Ficam no `localStorage` do aparelho. Limpar dados do navegador **apaga tudo**: use *Ajustes → Exportar* de vez em quando.
-- No iPhone, o app instalado e o Safari têm armazenamento separado: comece a usar direto pelo app instalado.
+- Ficam no `localStorage` do aparelho. Limpar os dados do navegador **apaga tudo**: use **Ajustes → Exportar backup** de vez em quando. O backup não leva a chave nem a conversa com o coach.
+- No iPhone, o app instalado e o Safari têm armazenamento separado: use direto pelo app instalado.
 
 ## Testar no computador
 
 ```bash
-python -m http.server 5173
+python tools/servidor.py
 ```
 
-Abra <http://localhost:5173>. (`localhost` conta como seguro, então o service worker funciona. O IP da rede local via `http://` não instala no celular: use um dos hosts acima.)
+Abra <http://localhost:8765>. (`localhost` conta como seguro, então o service worker funciona.) O servidor manda o navegador sempre buscar a versão nova dos arquivos, útil enquanto você edita.
+
+Testes automáticos (Node 18+, sem instalar nada):
+
+```bash
+node --test tests/engine.test.js tests/store.test.js tests/gemini.test.js
+```
 
 ## Estrutura
 
 | Arquivo | Função |
 |---|---|
-| `index.html`, `css/style.css` | Casca e temas de cor (troque em *Ajustes → Aparência*) |
-| `js/data.js` | **Plano**: refeições, opções, macros, regras, listas |
-| `js/store.js` | Estado, pontos do dia, sequência, tendência de peso |
-| `js/app.js` | Telas e ações |
-| `js/charts.js` | Gráficos em SVG (anéis, calorias da semana, peso; sem bibliotecas) |
-| `js/gemini.js` | Cliente do Gemini (descoberta de modelos, tentativas, diagnóstico), coach e interpretação do registro por voz |
+| `index.html`, `css/style.css` | Casca e visual (tema claro, escuro ou automático) |
+| `js/engine.js` | **Motor**: tamanho da refeição, quanto esperar, cozinha fechada, ações de agora, chá, “tô com fome” |
+| `js/data.js` | Conteúdo: Guia e fontes, restrições, chás, etiquetas, textos fixos |
+| `js/store.js` | Dados no aparelho, migração da versão antiga, restrições da semana, peso, backup |
+| `js/app.js` | Telas: Agora, Diário, Guia, Coach, Ajustes, boas-vindas |
+| `js/logui.js` | Registro: voz, foto, texto e no olho; conferir, editar e desfazer |
+| `js/gemini.js` | Cliente do Gemini (descoberta de modelos, tentativas, diagnóstico), registro com IA e coach |
 | `js/voice.js` | Gravação do microfone (WAV 16 kHz) e leitura em voz alta |
-| `js/voiceui.js` | Painel de voz: gravar, conferir/editar, registrar e desfazer |
-| `js/ics.js` | Gerador dos lembretes `.ics` |
+| `js/charts.js` | Gráficos em SVG, sem bibliotecas (anel do jejum, calorias da semana, peso) |
+| `js/ics.js` | Lembrete `.ics` para o calendário |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA (offline e instalação) |
+| `tests/` | Testes do motor, dos dados e do registro com IA (Gemini simulado) |
+| `tools/gerar-guia.js` | Gera o `GUIA.md` a partir de `js/data.js` |
+| `tools/gerar-icones.py` | Gera os ícones (precisa de Pillow) |
+| `tools/servidor.py` | Servidor local para testar |
 
-Para mudar o plano, edite `js/data.js` (os totais são calculados sozinhos) e, se quiser o documento atualizado, gere o `PLANO.md` de novo com `node tools/gerar-plano.js`.
+Para mudar o texto do Guia, edite `js/data.js` e rode `node tools/gerar-guia.js` para atualizar o `GUIA.md`.
+
+---
+
+Estimativas aproximadas. O app não substitui médico ou nutricionista. Se você usa insulina ou remédio para diabetes, está grávida ou amamentando, ou já teve transtorno alimentar, fale com o médico antes de fazer jejum.

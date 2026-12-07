@@ -33,11 +33,28 @@
   };
 
   U.fmtDur = (min) => {
+    min = Math.max(0, Math.round(min));
     const h = Math.floor(min / 60);
-    const m = Math.round(min % 60);
+    const m = min % 60;
     if (h && m) return `${h}h ${U.pad(m)}min`;
     if (h) return `${h}h`;
     return `${m} min`;
+  };
+
+  /** Duração a partir de milissegundos ("4h 05min", "35 min"). */
+  U.fmtMs = (ms) => U.fmtDur(ms / 60000);
+
+  /** "HH:MM" de um instante (ms ou Date). */
+  U.hhmm = (t) => {
+    const d = new Date(t);
+    return `${U.pad(d.getHours())}:${U.pad(d.getMinutes())}`;
+  };
+
+  /** Horário com o dia quando não é hoje: "14:20", "ontem 22:10", "amanhã 11:00", "05/12 09:30". */
+  U.whenLabel = (t, now = Date.now()) => {
+    const d = U.diffDays(U.key(new Date(now)), U.key(new Date(t)));
+    const day = d === 0 ? '' : d === 1 ? 'amanhã ' : d === -1 ? 'ontem ' : U.dateLabel(U.key(new Date(t))) + ' ';
+    return day + U.hhmm(t);
   };
 
   /** Número em pt-BR (vírgula decimal). */
@@ -52,6 +69,9 @@
 
   U.esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** Texto com **negrito** (escapa HTML antes). */
+  U.inline = (s) => U.esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 
   U.clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 

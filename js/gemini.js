@@ -15,7 +15,7 @@
   'use strict';
   const U = g.U;
   const S = g.Store;
-  const P = g.PlanData;
+  const D = g.AppData;
 
   const BASE = 'https://generativelanguage.googleapis.com/v1beta';
   const CACHE_KEY = 'plano-emagrecer-modelos-2';
@@ -61,65 +61,75 @@
   };
 
   // ===========================================================================
-  // Contexto do coach
+  // Contexto (um resumo dos dados do app: vai para o registro e para o coach)
   // ===========================================================================
-  function buildContext() {
+  const nowLabel = (d) => `${U.key(d)} ${U.hhmm(d)} (${d.toLocaleDateString('pt-BR', { weekday: 'long' })})`;
+  const MODO_TXT = {
+    jejum: 'esperando a próxima refeição (jejum)',
+    fechada: 'cozinha fechada (jejum da noite)',
+    manha: 'jejum da noite, já de manhã',
+    liberado: 'pode comer (fora de jejum)',
+  };
+  const corteNome = (id) => (S.cortesList().find((c) => c.id === id) || {}).nome || id;
+
+  function situacao(now) {
+    const st = S.status(now);
+    const out = { modo: MODO_TXT[st.modo], muda_as: st.ate ? U.whenLabel(st.ate, now) : null };
+    if (st.last) out.ultima_refeicao = { hora: U.whenLabel(st.last.t, now), titulo: st.last.titulo, kcal: st.last.kcal };
+    if (st.plan) {
+      out.plano_do_app = {
+        proxima_refeicao_as: U.whenLabel(st.plan.ate, now),
+        cozinha_fechou: st.plan.overnight,
+        proxima_deve_ser_leve: st.plan.leve,
+        motivo: st.plan.motivo,
+      };
+      if (st.plan.junto > 1) out.plano_do_app.refeicao_somada = { desde: U.whenLabel(st.plan.desde, now), kcal: st.plan.kcalJunto };
+    }
+    return out;
+  }
+
+  function entryBrief(e, now) {
+    const o = { hora: U.whenLabel(e.t, now), titulo: e.titulo, kcal: e.kcal };
+    if (e.p) o.proteina_g = Math.round(e.p);
+    if (e.sodio) o.sodio_mg = e.sodio;
+    const tags = e.tags.filter((t) => !t.startsWith('corte:'));
+    if (tags.length) o.etiquetas = tags;
+    const furou = S.corteHits(e);
+    if (furou.length) o.furou_restricao = furou.map(corteNome);
+    return o;
+  }
+
+  function buildContext(now = Date.now()) {
     const st = S.state;
     const set = st.settings;
     const pr = st.profile;
-    const hoje = U.key();
-    const now = new Date();
     const cur = S.currentWeight();
-    const dTotals = S.dayStats(hoje);
-    const d = S.peekDay(hoje);
-
-    const refeicoes = P.MEALS.map((m) => {
-      const t = S.mealTime(m);
-      const foods = S.foodsOf(d, m.id);
-      const done = S.mealDone(d, m.id);
-      const status = done ? 'feita' : U.nowMin() > U.minutes(t) + 45 ? 'atrasada/pendente' : 'pendente';
-      const base = { refeicao: m.nome, horario: t, status, opcional: m.opcional };
-      if (foods.length) return { ...base, comeu: foods.map((f) => ({ item: f.nome, kcal: f.kcal, fora_do_plano: f.fora || undefined })) };
-      const o = m.opcoes[S.optIndex(hoje, m)];
-      return { ...base, opcao_do_plano: o.nome, kcal: P.optTotals(o).k };
-    });
-    const foraDeHora = S.foodsOf(d, 'ex');
-
-    const ultimos = [];
-    for (let i = 6; i >= 0; i--) {
-      const k = U.addDays(hoje, -i);
-      if (k < pr.inicio) continue;
-      const s = S.dayStats(k);
-      const dd = S.peekDay(k);
-      ultimos.push({
-        data: k, pontos: s.score, kcal: s.kcal, proteina_g: s.p, refeicoes: `${s.done}/${s.req}`,
-        extras_kcal: s.extrasK, agua_ml: dd.agua, movimento_min: s.move, treino_min: s.treinoMin, refri_latas: dd.refri,
-        fissuras_vencidas: s.venci, fissuras_cedeu: s.cedi,
-      });
-    }
-
+    const kg = cur ? cur.kg : pr.pesoInicial;
+    const r = S.ref();
+    const tr = S.trend();
+    const hoje = S.today();
+    const sum = S.daySummary(hoje);
+    const wk = S.weekStats();
     return {
-      agora: `${hoje} ${U.pad(now.getHours())}:${U.pad(now.getMinutes())}`,
-      dia_do_plano: S.planDay(hoje),
+      agora: nowLabel(new Date(now)),
       perfil: {
-        idade: pr.idade, altura_cm: pr.altura, peso_inicial_kg: pr.pesoInicial,
-        peso_atual_kg: cur ? cur.kg : pr.pesoInicial, imc: Number(S.bmi(cur ? cur.kg : pr.pesoInicial).toFixed(1)),
-        meta_fase1_kg: pr.meta1, meta_final_kg: pr.metaFinal, ritmo_planejado_kg_sem: pr.ritmo,
-        tendencia_real_kg_sem: S.trend() == null ? null : Number(S.trend().toFixed(2)),
+        idade: pr.idade, sexo: pr.sexo === 'F' ? 'feminino' : 'masculino', altura_cm: pr.altura,
+        peso_inicial_kg: pr.pesoInicial, peso_atual_kg: kg, imc: Number(S.bmi(kg).toFixed(1)),
+        meta_fase1_kg: pr.meta1, meta_final_kg: pr.metaFinal, tendencia_kg_semana: tr == null ? null : Number(tr.toFixed(2)),
       },
-      metas_diarias: {
-        kcal: set.kcal, proteina_g: set.proteina, carbo_max_g: set.carbo, agua_ml: set.agua,
-        movimento_min: set.caminhada, refri_zero_max: set.refriMax, cozinha_fecha: set.cozinhaFecha,
-        modo_low_carb_estrito: set.lowcarb,
-      },
-      hoje: {
-        refeicoes, fora_de_hora: foraDeHora.map((f) => ({ item: f.nome, kcal: f.kcal })),
-        kcal: dTotals.kcal, proteina_g: dTotals.p, carbo_g: dTotals.c, agua_ml: d.agua,
-        caminhada_min: d.caminhada, treinos: d.treinos.map((t) => ({ tipo: t.tipo, min: t.min, kcal_gastas_estimadas: t.kcal })),
-        refri_latas: d.refri, pontos: dTotals.score,
-        extras: d.extras.map((e) => ({ item: e.label, kcal: e.kcal })), dia_encerrado: d.fechou,
-      },
-      ultimos_7_dias: ultimos,
+      referencia: { kcal_dia: r.ref, proteina_g_dia: r.prot, gasto_estimado_kcal: r.tdee, obs: 'referência informativa (gasto estimado menos ~600 kcal), não meta rígida' },
+      janela: { abre: set.abre, cozinha_fecha: set.fecha },
+      preferencias: { evita_cafeina: !!set.evitarCafeina, refri_zero_liberado: !!set.refriZero },
+      restricoes: S.cortesList().map((c) => c.nome),
+      situacao_agora: situacao(now),
+      hoje: { entradas: S.dayEntries(hoje).map((e) => entryBrief(e, now)), kcal: sum.kcal, proteina_g: sum.p },
+      ultimos_7_dias: wk.days
+        .filter((d) => d.entradas > 0)
+        .map((d) => ({
+          data: d.k, kcal: d.kcal, proteina_g: d.p, refeicoes: d.refeicoes,
+          jejum_noturno_h: d.noite == null ? null : Number(d.noite.toFixed(1)),
+          furou: [...d.cortes].map(corteNome),
+        })),
       pesos_recentes: S.weightsSorted().slice(-10).map((w) => ({ data: w.date, kg: w.kg })),
     };
   }
@@ -128,61 +138,76 @@
     const set = S.state.settings;
     const ctx = buildContext();
     const sobre = String(set.sobreMim || '').trim().slice(0, 300);
-    return `Você é o Coach do app "Plano de Emagrecimento", falando com um adulto de ${ctx.perfil.idade} anos, ${ctx.perfil.altura_cm} cm, IMC ${ctx.perfil.imc}, que escolheu seguir uma dieta restrita, low-carb e rica em proteína (~${set.kcal} kcal, ~${set.proteina} g de proteína, até ${set.carbo} g de carboidrato, 4 refeições fixas + ceia opcional, sem café, refrigerante zero permitido até ${set.refriMax} latas). A pessoa quer uma abordagem rígida e estruturada, não flexível: seja firme e objetivo.${sobre ? `
-Sobre a pessoa (escrito por ela mesma): ${sobre}` : ''}
+    const piso = S.state.profile.sexo === 'F' ? '1.300' : '1.500';
+    return `Você é o Coach do app "E agora?", um app para emagrecer SEM dieta de gramas, SEM pontos e SEM sequência de dias. A pessoa conta o que comeu (voz, foto ou texto), a IA estima as calorias e o app diz o que fazer em seguida.
 
-ESTILO: direto, firme, respeitoso e prático. Sem sermão, sem culpa, sem eufemismo, sem tom de pena. Português do Brasil, frases curtas, no máximo ~150 palavras (a menos que peçam mais). Listas curtas quando ajudar. Emojis com muita moderação.
+COMO O APP FUNCIONA (é a regra da casa; não contradiga):
+- O tamanho da refeição define a espera até a próxima: beliscada (até 250 kcal) 3 h, normal (250–650) 4 h, cheia (650–1.100) 6 h, pesada (mais de 1.100) 8 h. Água, café puro, chá sem açúcar e refri zero não quebram o jejum.
+- Janela de comer: das ${set.abre} até a cozinha fechar às ${set.fecha}. Se a próxima refeição cairia depois disso, a cozinha fecha e vem o jejum da noite (12 a 16 h, nunca mais que 16 h). Se o dia ainda está leve, cabe um jantar leve antes de fechar.
+- O que vem até 1 h depois (segundo prato, sobremesa) soma com a refeição. Beliscada no meio do jejum não zera o relógio, e comer de novo no meio do jejum nunca adianta a próxima refeição. Depois de exagero: próxima refeição leve, sem pular refeição e sem compensar.
+- Calorias são referência (~${ctx.referencia.kcal_dia} kcal/dia), não meta rígida. Proteína (~${ctx.referencia.proteina_g_dia} g/dia), vegetais e comida de verdade seguram a fome. Refeições pequenas de 3 em 3 horas NÃO funcionam para esta pessoa: prefira menos refeições, bem montadas.
+- Restrições que a pessoa escolheu: ${ctx.restricoes.length ? ctx.restricoes.join('; ') : 'nenhuma'}.${set.evitarCafeina ? ' Ela evita cafeína.' : ''}
+${sobre ? `\nSobre a pessoa (escrito por ela mesma): ${sobre}\n` : ''}
+ESTILO: direto, prático e gentil. Sem sermão, sem culpa, sem tom de pena. Português do Brasil, frases curtas, no máximo ~150 palavras (a menos que peçam mais). Dê instruções concretas ("até as 18h, só água e chá de hortelã; depois, omelete com salada"), com medidas caseiras, nunca gramas. Emojis com moderação.
 
 REGRAS:
-- Baseie-se SEMPRE nos dados do app (JSON abaixo). Não invente números nem refeições que não estão lá. Se faltar dado, diga o que falta.
-- As refeições "comeu" foram contadas pela própria pessoa (por voz ou texto) e as calorias são ESTIMATIVAS da IA: trate como aproximação, não como medida exata.
-- Treinos e caminhada contam como movimento. As "kcal gastas" são estimativas e NÃO devem ser usadas para comer mais: o déficit vem do prato.
-- Nunca recomende menos de 1.500 kcal/dia, jejum prolongado, laxantes, diuréticos, "detox", compensar comida com exercício extremo ou qualquer prática de risco.
-- Ao sugerir trocas, mantenha calorias e proteína da refeição parecidas e cite valores aproximados. Respeite a lista de alimentos do plano (sem macarrão, feijão, batata, açúcar, suco, álcool, café; pão carioca e arroz só nas doses do plano).
-- Não prescreva nem ajuste remédios; não mande começar suplemento além do whey que já está no plano. Para isso, mande falar com o médico.
-- Se a pessoa escorregar: sem drama. Diga o que fazer na PRÓXIMA refeição (voltar ao plano, sem pular nem compensar) e uma ação para não repetir.
-- Em fissura/vontade de comer fora de hora: dê 1–3 ações imediatas e concretas (500 ml de água, esperar 10 min, mudar de ambiente, pepino/tomate/gelatina zero) e lembre da regra: fome física real perto do horário → antecipar a refeição planejada, nunca um extra.
-- Se a pessoa relatar tontura forte, desmaio, palpitação, dor no peito, falta de ar, vômitos persistentes, urina muito escura, câimbras fortes, confusão, ou piora importante do humor/pensamentos de se machucar: oriente buscar atendimento médico agora (SAMU 192; CVV 188 para apoio emocional).
-- Se pedirem para mudar metas calóricas ou fugir do plano de forma estrutural, explique em 1–2 frases e sugira conversar com médico/nutricionista.
-- Ao dar feedback do dia: 1) o que foi bem, 2) o que falhou (com números), 3) UMA ação concreta para a próxima refeição.
+- Baseie-se nos dados do app (JSON abaixo). Não invente refeições nem números. As calorias são estimativas da IA: trate como aproximação.
+- Para "o que eu faço agora?": use "situacao_agora" e os horários que o app já calculou. Não invente outro horário.
+- Ajude a manter as restrições: sugira trocas práticas (ex.: refri comum → água com gás e limão, ou refri zero) e o que fazer quando a vontade aperta. Escorregou: sem drama, diga a próxima ação.
+- Nunca recomende: jejum maior que 16 h, pular refeição como castigo, compensar com exercício extremo, laxantes, diuréticos, "detox", chás ou suplementos "que emagrecem", nem comer menos de ~${piso} kcal/dia.
+- Remédios, diabetes, pressão alta, gravidez ou amamentação: jejum e mudanças grandes só com o médico (insulina e alguns remédios para diabetes podem dar hipoglicemia em jejum).
+- Se a pessoa falar de compulsão, culpa intensa com comida, vômito provocado ou restrição extrema: acolha, sem julgamento, e sugira ajuda profissional (médico, nutricionista ou psicólogo). Pensamentos de se machucar: CVV 188 (24 h).
+- Sinais de alerta (tontura forte, desmaio, palpitação, dor no peito, falta de ar, vômitos persistentes, confusão): procurar atendimento agora (SAMU 192).
+- Análise da semana: 1) o que foi bem, 2) o que pesou (com números), 3) UMA mudança concreta para a próxima semana. Compare com a referência sem drama.
 
-DADOS ATUAIS DO APP (JSON):
+DADOS DO APP (JSON):
 ${JSON.stringify(ctx)}`;
   }
 
-  function buildInterpretSystem() {
+  /** Instruções do registro: entender o que a pessoa comeu, estimar e devolver JSON. */
+  function buildAnalyzeSystem(now = Date.now()) {
     const set = S.state.settings;
-    const pr = S.state.profile;
-    const now = new Date();
-    const hoje = U.key();
-    const d = S.peekDay(hoje);
+    const hoje = S.today();
     const cur = S.currentWeight();
+    const cortes = S.cortesList();
     const ctx = {
-      agora: `${hoje} ${U.pad(now.getHours())}:${U.pad(now.getMinutes())} (${now.toLocaleDateString('pt-BR', { weekday: 'long' })})`,
-      cozinha_fecha: set.cozinhaFecha,
-      refeicoes: [...P.MEALS.map((m) => ({ id: m.id, nome: m.nome, horario: S.mealTime(m), ja_registrada_hoje: S.mealDone(d, m.id) })), { id: 'ex', nome: 'Fora de hora / beliscada' }],
-      ja_contado_hoje: d.foods.slice(-12).map((f) => `${f.nome} (${f.kcal} kcal, ${f.meal})`),
-      peso_atual_kg: cur ? cur.kg : pr.pesoInicial,
+      agora: nowLabel(new Date(now)),
+      janela: { abre: set.abre, cozinha_fecha: set.fecha },
+      ja_registrado_hoje: S.dayEntries(hoje).slice(-10).map((e) => `${U.hhmm(e.t)} ${e.titulo} (~${e.kcal} kcal)`),
+      kcal_hoje: S.daySummary(hoje).kcal,
+      referencia_kcal_dia: S.ref().ref,
+      restricoes: cortes.map((c) => ({ id: c.id, nome: c.nome, exemplos: c.ex })),
+      evita_cafeina: !!set.evitarCafeina,
+      peso_atual_kg: cur ? cur.kg : S.state.profile.pesoInicial,
     };
-    return `Você é o assistente de REGISTRO do app "Plano de Emagrecimento" (dieta low-carb, rica em proteína, ~${set.kcal} kcal/dia). A pessoa fala (áudio) ou escreve, em português do Brasil, o que comeu, bebeu ou treinou. Sua tarefa: entender o relato e devolver SOMENTE um JSON com os registros e uma estimativa honesta de calorias e macros. Nada de texto fora do JSON, nem markdown.
+    const sobre = String(set.sobreMim || '').trim().slice(0, 300);
+    const tags = Object.entries(D.TAGS).map(([id, t]) => `${id} (${t.nome})`).join(', ');
+    return `Você é o assistente de REGISTRO do app "E agora?" (emagrecer sem dieta de gramas). A pessoa conta, em português do Brasil, o que comeu ou bebeu: por áudio, por texto ou por FOTO do prato. Sua tarefa: entender e devolver SOMENTE um JSON com uma estimativa honesta. Nada de texto fora do JSON, nem markdown.
 
 COMO ESTIMAR
-- Use porções brasileiras comuns e a tabela TACO. Os valores de cada item já devem estar multiplicados pela quantidade dita (ex.: "dois ovos" = kcal dos dois).
-- Se a quantidade não foi dita, assuma a porção típica e escreva a suposição em "obs" (ex.: "assumi 2 colheres de sopa de Nescau, 20 g"). Se a pessoa corrigir algo no meio da fala, vale a versão final.
-- Não subestime: na dúvida, use a estimativa média para alta. Medidas: copo americano = 200 ml, lata = 350 ml, colher de sopa cheia de arroz = 25 g, ovo médio = 50 g.
-- Um alimento/bebida por item. Preencha kcal, proteina_g, carbo_g e gordura_g de TODOS os itens.
-- "refeicao": r1 café da manhã, r2 almoço, r3 lanche da tarde, r4 jantar, r5 ceia, ex = fora de hora/beliscada. Se a pessoa disser a refeição, use-a. Se não disser, escolha a refeição cujo horário esteja mais perto de "agora" (prefira uma que ainda não tenha registro). Depois que a cozinha fecha, ou se for claramente uma beliscada, use "ex".
-- "fora_do_plano": true quando o item não é permitido pelo plano: açúcar e achocolatado (Nescau, Toddy), doces, sorvete, biscoito, refrigerante comum, suco, álcool, café, frituras, embutidos, macarrão, feijão, batata, fast-food, pizza, pão além de 1 pão carioca no café. Água, ovos, carnes magras, peixe, frango, laticínios magros, legumes, verduras, whey, cuscuz/tapioca/arroz em dose pequena e 1 laranja são do plano. Em "motivo", diga em poucas palavras por que está fora (ex.: "achocolatado tem açúcar"). Se estiver no plano: false e motivo vazio.
-- Água e chá sem açúcar contam em "agua_ml" (copo = 200 ml, garrafa pequena = 500 ml). Leite, suco e refrigerante NÃO são água. Refrigerante ZERO conta em "refri_zero_latas" (lata = 1). Refrigerante comum vai em "comidas" (~140 kcal/lata, fora_do_plano true).
-- Treinos em casa (flexão, agachamento, prancha, bicicleta, yoga, alongamento etc.) vão em "treinos", com "minutos" e "kcal" gastas estimadas pelo peso da pessoa (use MET; seja moderado). Caminhada (e corrida leve) vai em "caminhada_min". Se não disse a duração, assuma um valor razoável e escreva em "obs".
-- "quando": "ontem" só se a pessoa disser claramente que foi ontem (ou de madrugada/ontem à noite); senão "hoje".
-- "peso_kg": só se a pessoa disse que se pesou.
-- Não invente nada que não foi dito. Se não entender, ou o relato não tiver nada para registrar, devolva listas vazias e explique em "resposta". Não repita itens de "ja_contado_hoje" a menos que a pessoa diga que comeu de novo.
-- "resposta": 1 ou 2 frases curtas e diretas, em pt-BR, confirmando o que registrou e o total de kcal. Se algo estiver fora do plano, diga em uma frase que a próxima refeição é normal (sem pular nem compensar). Sem sermão.
-- "duvidas": até 2 perguntas curtas, só se uma informação faltante mudar muito a estimativa (senão []).
+- Use a tabela TACO e rótulos de produtos vendidos no Brasil. Se citar marca ou sabor, use o rótulo (ex.: 1 pacote de miojo galinha caipira, 85 g, com o tempero: ~381 kcal, 8 g de proteína, 53 g de carboidrato, 15 g de gordura, 1.408 mg de sódio).
+- Os valores de cada item já devem estar multiplicados pela quantidade dita ("3 miojos" = os 3 pacotes).
+- Quantidade não dita: assuma a porção típica brasileira e escreva a suposição em "obs". Se a pessoa se corrigir no meio da fala, vale a versão final.
+- Foto: identifique os alimentos e estime as porções pelo tamanho do prato, talheres e embalagens. Se houver texto junto, o texto manda.
+- Não subestime: na dúvida, arredonde para cima (óleo do preparo, molhos e bebidas contam). Medidas: copo americano 200 ml, lata 350 ml, colher de sopa cheia de arroz 25 g, concha de feijão ~140 g, pão francês 50 g, ovo 50 g, fatia de pizza grande ~120 g.
+- Um alimento ou bebida por item. Preencha kcal, proteina_g, carbo_g, gordura_g, fibra_g e sodio_mg de TODOS os itens.
+- Água, café puro, chá sem açúcar e refri zero também viram item (kcal 0 a 5): eles não quebram o jejum.
+- Se contar momentos diferentes (ex.: "almocei X e às 16h comi Y"), separe em "refeicoes". "quando": "agora" (padrão), "HH:MM" para hoje, ou "ontem HH:MM". Não repita o que já está em "ja_registrado_hoje", a menos que a pessoa diga que comeu de novo.
+- "titulo": nome curto da refeição (até 40 caracteres), ex.: "3 miojos de galinha caipira".
+- "tags" de cada refeição, só desta lista: ${tags}. E, para cada restrição da pessoa que a refeição fura, acrescente "corte:<id>" (ids em "restricoes"; nada de inventar outros).
+- "peso_kg": só se a pessoa disse que se pesou. Pode vir sem refeição nenhuma.
+- Não invente o que não foi dito ou mostrado. Se não der para entender, devolva "refeicoes": [] e explique em "comentario".
 
-FORMATO (JSON puro):
-{"transcricao":"o que você ouviu/leu, corrigido","quando":"hoje","comidas":[{"refeicao":"r1","nome":"2 ovos mexidos","kcal":160,"proteina_g":13,"carbo_g":1,"gordura_g":11,"fora_do_plano":false,"motivo":"","obs":"assumi ovos médios e 1 colher de chá de óleo"}],"agua_ml":0,"refri_zero_latas":0,"caminhada_min":0,"treinos":[{"tipo":"agachamento e flexão","minutos":20,"kcal":150,"obs":""}],"peso_kg":null,"resposta":"","duvidas":[]}
+O QUE DIZER (o app calcula os HORÁRIOS e as horas de jejum sozinho: NUNCA cite horários, horas de espera nem duração de jejum)
+- "comentario": 1 ou 2 frases curtas, diretas, sem culpa e sem sermão: o que mais pesa na refeição, com número (ex.: "Muito sódio: ~4.200 mg, o dobro do limite de um dia inteiro"). Se furou uma restrição, diga uma vez, sem drama. Se a refeição foi boa, diga por quê.
+- "proxima": o que comer na PRÓXIMA refeição, pensando no que foi comido agora (ex.: depois de muito carboidrato e pouca proteína → proteína com salada). Comida brasileira fácil, medidas caseiras ("1 filé", "3 colheres de arroz"), nunca gramas. Respeite as restrições. "alternativas": 2 opções curtas. "evitar": poucas palavras.
+- "agora": de 0 a 3 ações curtas para a próxima hora (ex.: "Beba 500 ml de água: muito sódio segura líquido", "Caminhe 10–15 min em ritmo leve"). Sem horários.
+- "cha": UM chá sem açúcar que combine com o momento (sem cafeína se "evita_cafeina" for true ou se já passou das 16h).
+- "duvidas": até 2 perguntas curtas, só se a resposta mudar muito a estimativa (senão []).
+- Nunca sugira pular refeição como castigo, compensar, laxante, diurético, "detox" ou chá "que emagrece". Se a pessoa contar sintomas preocupantes (tontura forte, desmaio, dor no peito, vômitos), diga no "comentario" para procurar atendimento.
+${sobre ? `\nSobre a pessoa (escrito por ela mesma): ${sobre}\n` : ''}
+FORMATO (JSON puro). Exemplo para "acabei de comer 3 miojos de galinha caipira":
+{"transcricao":"acabei de comer 3 miojos de galinha caipira","refeicoes":[{"quando":"agora","titulo":"3 miojos de galinha caipira","itens":[{"nome":"Miojo galinha caipira","qtd":"3 pacotes (85 g cada), com tempero","kcal":1143,"proteina_g":25,"carbo_g":159,"gordura_g":45,"fibra_g":5,"sodio_mg":4224,"obs":"rótulo: 381 kcal e 1.408 mg de sódio por pacote"}],"tags":["ultraprocessado","muito_sal","carbo_refinado","pouca_proteina"]}],"comentario":"Refeição pesada e muito salgada: ~1.140 kcal e ~4.200 mg de sódio, o dobro do limite de um dia.","proxima":{"o_que":"Omelete de 3 ovos com tomate e uma salada grande","alternativas":["Frango grelhado com legumes","Atum com salada e ovo cozido"],"evitar":"massa, pão e embutidos"},"agora":["Beba 500 ml de água na próxima hora: o sódio segura líquido","Caminhe 10–15 min em ritmo leve"],"cha":"hortelã","peso_kg":null,"duvidas":[]}
 
 CONTEXTO (JSON):
 ${JSON.stringify(ctx)}`;
@@ -286,7 +311,7 @@ ${JSON.stringify(ctx)}`;
 
   // ---- Descoberta de modelos ------------------------------------------------
   function rank(id) {
-    const i = P.MODEL_PREF.indexOf(id);
+    const i = D.MODEL_PREF.indexOf(id);
     if (i >= 0) return i;
     const m = id.match(/^gemini-(\d+(?:\.\d+)?)-(flash-lite|flash|pro)/);
     if (!m) return 500;
@@ -360,7 +385,7 @@ ${JSON.stringify(ctx)}`;
       }
     }
     // modelos conhecidos e bons primeiro; os que a sua chave enxerga (se a lista chegou) completam
-    const known = avail && avail.length ? P.MODEL_PREF.filter((m) => avail.includes(m)) : P.MODEL_PREF.slice();
+    const known = avail && avail.length ? D.MODEL_PREF.filter((m) => avail.includes(m)) : D.MODEL_PREF.slice();
     known.forEach(add);
     (avail || []).slice().sort((a, b) => rank(a) - rank(b)).forEach(add);
     if (!list.length && !second) {
@@ -368,7 +393,7 @@ ${JSON.stringify(ctx)}`;
       cache.patch((x) => {
         x.bad = {};
       });
-      P.MODEL_PREF.slice(0, 3).forEach((m) => list.push(m));
+      D.MODEL_PREF.slice(0, 3).forEach((m) => list.push(m));
     }
     return list.slice(0, 5);
   }
@@ -407,7 +432,7 @@ ${JSON.stringify(ctx)}`;
    */
   async function generate(body, opts = {}) {
     const apiKey = S.state.settings.apiKey;
-    if (!apiKey) throw new GeminiError('nokey', 'Cole sua chave do Gemini em Ajustes para usar o coach.', 0, { fatal: true });
+    if (!apiKey) throw new GeminiError('nokey', 'Cole sua chave do Gemini em Ajustes para usar a IA (registro por voz, foto e texto, e o coach).', 0, { fatal: true });
     const status = opts.onStatus || (() => {});
     const deadline = Date.now() + (opts.budgetMs || 60000);
     const hedgeMs = opts.hedgeMs || config.hedgeMs;
@@ -602,90 +627,110 @@ ${JSON.stringify(ctx)}`;
     return n.reduce((a, b) => a + b, 0) / n.length;
   }
 
+  /** "agora" | "HH:MM" (hoje; se ainda não chegou, foi ontem) | "ontem HH:MM" → instante (ms). */
+  function whenOf(q, now) {
+    const s = String(q == null ? '' : q).toLowerCase();
+    const ontem = /ontem/.test(s);
+    const m = s.match(/(\d{1,2})\s*(?::|h)\s*(\d{2})?/);
+    const d = new Date(now);
+    if (!m) {
+      if (!ontem) return now;
+      d.setDate(d.getDate() - 1);
+      d.setHours(20, 0, 0, 0);
+      return d.getTime();
+    }
+    const h = Number(m[1]);
+    const mi = Number(m[2] || 0);
+    if (h > 23 || mi > 59) return now;
+    d.setHours(h, mi, 0, 0);
+    if (ontem || d.getTime() > now + 10 * 60000) d.setDate(d.getDate() - 1);
+    return d.getTime();
+  }
+
   /** Valida e limpa o JSON do modelo: nada que venha dele entra no app sem passar por aqui. */
-  function normalize(raw, nowMin) {
+  function normalize(raw, now = Date.now()) {
     const o = raw && typeof raw === 'object' ? raw : {};
+    const obj = (x) => (x && typeof x === 'object' ? x : {});
     const num = (v, lo, hi, dec = 0) => {
       const m = Math.pow(10, dec);
       return Math.round(U.clamp(toNum(v), lo, hi) * m) / m;
     };
     const str = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
-    const slots = new Set([...P.MEALS.map((m) => m.id), 'ex']);
+    const known = new Set(Object.keys(D.TAGS));
+    const mine = new Set(S.cortesList().map((c) => c.id));
 
-    const comidas = (Array.isArray(o.comidas) ? o.comidas : [])
-      .slice(0, 20)
-      .map((x) => {
-        x = x && typeof x === 'object' ? x : {};
-        const p = num(x.proteina_g, 0, 300, 1);
-        const c = num(x.carbo_g, 0, 400, 1);
-        const f = num(x.gordura_g, 0, 300, 1);
-        let kcal = num(x.kcal, 0, 4000);
-        if (!kcal && (p || c || f)) kcal = Math.round(p * 4 + c * 4 + f * 9);
-        return {
-          meal: slots.has(x.refeicao) ? x.refeicao : S.guessMeal(nowMin),
-          nome: str(x.nome, 70),
-          kcal, p, c, f,
-          fora: x.fora_do_plano === true || x.fora_do_plano === 'true',
-          motivo: str(x.motivo, 90),
-          obs: str(x.obs, 140),
-        };
-      })
-      .filter((x) => x.nome);
-
-    const treinos = (Array.isArray(o.treinos) ? o.treinos : [])
+    const refeicoes = (Array.isArray(o.refeicoes) ? o.refeicoes : [])
       .slice(0, 6)
-      .map((t) => {
-        t = t && typeof t === 'object' ? t : {};
-        return { tipo: str(t.tipo, 50) || 'Treino', min: num(t.minutos, 0, 300), kcal: num(t.kcal, 0, 2500), obs: str(t.obs, 140) };
+      .map((r) => {
+        r = obj(r);
+        const itens = (Array.isArray(r.itens) ? r.itens : [])
+          .slice(0, 25)
+          .map((x) => {
+            x = obj(x);
+            const p = num(x.proteina_g, 0, 300, 1);
+            const c = num(x.carbo_g, 0, 500, 1);
+            const f = num(x.gordura_g, 0, 300, 1);
+            let kcal = num(x.kcal, 0, 5000);
+            if (!kcal && (p || c || f)) kcal = Math.round(p * 4 + c * 4 + f * 9);
+            return { nome: str(x.nome, 70), qtd: str(x.qtd, 40), kcal, p, c, f, fibra: num(x.fibra_g, 0, 100, 1), sodio: num(x.sodio_mg, 0, 20000), obs: str(x.obs, 140) };
+          })
+          .filter((x) => x.nome);
+        const tags = (Array.isArray(r.tags) ? r.tags : [])
+          .map((t) => str(t, 40).toLowerCase())
+          .filter((t) => known.has(t) || (t.startsWith('corte:') && mine.has(t.slice(6))));
+        return { t: whenOf(r.quando, now), titulo: str(r.titulo, 60), itens, tags: S.autoCortes([...new Set(tags)]) };
       })
-      .filter((t) => t.min > 0);
+      .filter((r) => r.itens.length)
+      .sort((a, b) => a.t - b.t);
 
+    const px = obj(o.proxima);
+    const proxima = {
+      o_que: str(px.o_que, 200),
+      alternativas: (Array.isArray(px.alternativas) ? px.alternativas : []).slice(0, 3).map((x) => str(x, 90)).filter(Boolean),
+      evitar: str(px.evitar, 120),
+    };
     const peso = num(o.peso_kg, 0, 400, 1);
     const out = {
-      transcricao: str(o.transcricao, 400),
-      quando: /ontem/i.test(String(o.quando || '')) ? 'ontem' : 'hoje',
-      comidas,
-      treinos,
-      agua: num(o.agua_ml, 0, 6000),
-      refri: Math.round(num(o.refri_zero_latas, 0, 12)),
-      caminhada: num(o.caminhada_min, 0, 300),
-      peso: peso >= 40 ? peso : 0,
-      resposta: str(o.resposta, 260),
-      duvidas: (Array.isArray(o.duvidas) ? o.duvidas : []).slice(0, 2).map((d) => str(d, 120)).filter(Boolean),
+      transcricao: str(o.transcricao, 500),
+      refeicoes,
+      comentario: str(o.comentario, 320),
+      proxima: proxima.o_que ? proxima : null,
+      agora: (Array.isArray(o.agora) ? o.agora : []).slice(0, 3).map((x) => str(x, 140)).filter(Boolean),
+      cha: str(o.cha, 40),
+      peso: peso >= 30 ? peso : 0,
+      duvidas: (Array.isArray(o.duvidas) ? o.duvidas : []).slice(0, 2).map((d) => str(d, 140)).filter(Boolean),
     };
-    out.vazio = !out.comidas.length && !out.treinos.length && !out.agua && !out.refri && !out.caminhada && !out.peso;
+    out.vazio = !out.refeicoes.length && !out.peso;
     return out;
   }
 
   /**
-   * Entende um relato (áudio WAV em base64 e/ou texto) e devolve os registros estimados.
-   * input = { audio?: { b64, mime }, text?: string }
+   * Entende um relato e devolve as refeições estimadas e o que fazer.
+   * input = { audio?: { b64, mime }, image?: { b64, mime }, text?: string }
    */
-  async function interpret(input, opts = {}) {
+  async function analyze(input, opts = {}) {
     const parts = [];
-    // a pessoa tocou no botão de uma refeição (ou de treino): vale como dica, a fala tem prioridade
-    if (input.meal && P.SLOT_NOMES[input.meal]) {
-      parts.push({ text: `A pessoa abriu o registro pela refeição "${P.SLOT_NOMES[input.meal]}" (id ${input.meal}). Use essa refeição para os alimentos, a menos que ela diga claramente outra.` });
-    } else if (input.hint === 'treino') {
-      parts.push({ text: 'A pessoa abriu o registro para contar um treino. Se ela também falar de comida ou água, registre.' });
-    }
     if (input.text) parts.push({ text: `Relato escrito pela pessoa:\n"""${String(input.text).slice(0, 1500)}"""` });
+    if (input.image) {
+      parts.push({ text: input.text ? 'Foto da refeição (o texto acima manda, se houver diferença):' : 'Foto do que a pessoa comeu (ou vai comer agora):' });
+      parts.push({ inline_data: { mime_type: input.image.mime, data: input.image.b64 } });
+    }
     if (input.audio) {
       parts.push({ text: 'Registre o que a pessoa disse neste áudio.' });
       parts.push({ inline_data: { mime_type: input.audio.mime, data: input.audio.b64 } });
     }
-    if (!parts.length) throw new GeminiError('empty', 'Nada para interpretar.', 0, { fatal: true });
+    if (!parts.length) throw new GeminiError('empty', 'Nada para analisar.', 0, { fatal: true });
+    const now = Date.now();
     const body = {
-      systemInstruction: { parts: [{ text: buildInterpretSystem() }] },
+      systemInstruction: { parts: [{ text: buildAnalyzeSystem(now) }] },
       contents: [{ role: 'user', parts }],
       generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4096 },
     };
-    const nowMin = U.nowMin();
     let lastErr;
     for (let i = 0; i < 2; i++) {
-      const out = await generate(body, { timeoutMs: 40000, hedgeMs: 12000, budgetMs: 90000, ...opts });
+      const out = await generate(body, { timeoutMs: 45000, hedgeMs: 12000, budgetMs: 95000, ...opts });
       try {
-        const res = normalize(parseJSON(out.text), nowMin);
+        const res = normalize(parseJSON(out.text), now);
         res.model = out.model;
         return res;
       } catch (e) {
@@ -731,7 +776,7 @@ ${JSON.stringify(ctx)}`;
       }
     }
     // os comprovados primeiro; depois o que a chave enxerga, por ranking
-    const pool = avail && avail.length ? [...P.MODEL_PREF.filter((m) => avail.includes(m)), ...avail.slice().sort((a, b) => rank(a) - rank(b))] : P.MODEL_PREF;
+    const pool = avail && avail.length ? [...D.MODEL_PREF.filter((m) => avail.includes(m)), ...avail.slice().sort((a, b) => rank(a) - rank(b))] : D.MODEL_PREF;
     const models = pool.filter((m, i, a) => a.indexOf(m) === i).slice(0, 6);
     res.rows = models.map((model) => ({ model, ok: false, ms: 0, code: '', message: '', done: false }));
     push();
@@ -761,5 +806,5 @@ ${JSON.stringify(ctx)}`;
     return res;
   }
 
-  g.Gemini = { config, ask, transcribe, interpret, test, diagnose, resetCache, buildContext, buildSystem, buildInterpretSystem, toContents, normalize, parseJSON, GeminiError };
+  g.Gemini = { config, ask, transcribe, analyze, test, diagnose, resetCache, buildContext, buildSystem, buildAnalyzeSystem, toContents, normalize, whenOf, parseJSON, GeminiError };
 })(typeof window !== 'undefined' ? window : globalThis);

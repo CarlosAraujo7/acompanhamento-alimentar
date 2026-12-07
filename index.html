@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Plano de Emagrecimento</title>
-  <meta name="description" content="Plano alimentar restrito com acompanhamento diário por voz, progresso e coach com IA.">
-  <meta name="theme-color" content="#0f1115">
+  <title>E agora?</title>
+  <meta name="description" content="Conte o que comeu (voz, foto ou texto) e o app diz quanto esperar e o que comer depois. Sem gramas, sem pontos, sem sequência.">
+  <meta name="theme-color" content="#F4F1EA">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Plano">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="E agora?">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="css/style.css">
   <script>
     /* aplica o tema salvo antes da primeira pintura (evita piscar a cor errada) */
     try {
       var t = JSON.parse(localStorage.getItem('plano-emagrecer-v1')).settings.tema;
-      if (t) document.documentElement.setAttribute('data-theme', t);
+      if (t === 'claro' || t === 'escuro') document.documentElement.setAttribute('data-theme', t);
+      else if (t && t !== 'auto') document.documentElement.setAttribute('data-theme', 'escuro'); /* temas escuros da versão antiga */
     } catch (e) {}
   </script>
 </head>
@@ -26,17 +27,17 @@
   <div id="app">
     <main id="view" tabindex="-1"></main>
     <nav id="tabs" aria-label="Navegação principal">
-      <button data-tab="hoje" aria-label="Hoje">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg><span>Hoje</span>
+      <button data-tab="agora" aria-label="Agora">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Agora</span>
       </button>
-      <button data-tab="progresso" aria-label="Progresso">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 15l3-3.5 3 2L19 7"/></svg><span>Progresso</span>
+      <button data-tab="diario" aria-label="Diário">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".6"/><circle cx="4.8" cy="12" r=".6"/><circle cx="4.8" cy="17.5" r=".6"/></svg><span>Diário</span>
       </button>
-      <button class="mic-fab" data-action="voz-open" aria-label="Registrar por voz: comida, água, treino">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/></svg>
+      <button class="fab" data-action="log-open" aria-label="Registrar o que comi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
-      <button data-tab="plano" aria-label="Plano">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4z"/><path d="M9 9h6M9 13h6"/></svg><span>Plano</span>
+      <button data-tab="guia" aria-label="Guia">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 016.5 3H19v15H6.5A1.5 1.5 0 005 19.5v-15z"/><path d="M5 19.5A1.5 1.5 0 006.5 21H19M9 7.5h6M9 11h4"/></svg><span>Guia</span>
       </button>
       <button data-tab="coach" aria-label="Coach">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4V5z"/><path d="M8.5 10.5h7"/></svg><span>Coach</span>
@@ -45,16 +46,18 @@
   </div>
   <div id="modal-root"></div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="photo-input" accept="image/*" hidden>
   <noscript><p style="padding:24px;font-family:sans-serif">Este app precisa de JavaScript ativado.</p></noscript>
 
   <script src="js/util.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
   <script src="js/store.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/gemini.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/ics.js"></script>
   <script src="js/app.js"></script>
-  <script src="js/voiceui.js"></script>
+  <script src="js/logui.js"></script>
 </body>
 </html>

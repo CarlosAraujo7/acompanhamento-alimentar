@@ -1,19 +1,28 @@
-/* Interface do app: telas, ações, modais, coach e lembretes. */
+/* Interface do "E agora?": telas, folhas (modais), coach, ajustes e avisos. O registro fica em js/logui.js. */
 (function () {
   'use strict';
-  const { U, PlanData: P, Store: S, Charts: C, Gemini: G, ICS } = window;
+  const { U, AppData: D, Engine: E, Store: S, Charts: C, Gemini: G, ICS } = window;
   const esc = U.esc;
   const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const n0 = (v) => U.num(Math.round(v || 0), 0);
 
-  const TABS = ['hoje', 'progresso', 'plano', 'coach', 'ajustes'];
+  const TABS = ['agora', 'diario', 'guia', 'coach', 'ajustes'];
   const ui = {
-    tab: 'hoje', today: U.key(), date: U.key(), chatBusy: false, chatError: '', chatDetail: '', chatStatus: '', installEvt: null, timer: null,
-    lock: false, // tela de primeiros passos: não pode ser dispensada
-    sticky: false, // gravando/enviando voz: tocar fora ou Esc não fecha
-    enter: true, // anima a entrada dos cards ao abrir/trocar de aba
-    fx: {}, // último valor de cada anel/barra/número, para animar a mudança
-    hintI: 0, toastFn: null, closeHooks: [],
+    tab: 'agora',
+    seg: 'dias', // diário: dias | semana | peso
+    date: null, // diário: dia aberto
+    weekOff: 0, // diário: semanas para trás
+    guia: null, // seção do guia aberta
+    open: {}, // blocos expandidos (ex.: "por que")
+    chatBusy: false, chatError: '', chatDetail: '', chatStatus: '', lastModel: '',
+    installEvt: null,
+    lock: false, // primeiros passos: não pode ser dispensado
+    sticky: false, // gravando/enviando: tocar fora ou Esc não fecha
+    toastFn: null,
+    closeHooks: [],
+    flash: false, // acabou de registrar: destaca o plano
   };
   const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const buzz = (ms = 12) => {
@@ -25,7 +34,63 @@
   };
 
   // ===========================================================================
-  // Utilidades de UI
+  // Ícones (traço, 24×24)
+  // ===========================================================================
+  const PATHS = {
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/>',
+    cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    pen: '<path d="M4 20l4-1L19 8l-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/>',
+    hand: '<path d="M8 13V6.5a1.5 1.5 0 013 0V11m0 0V4.5a1.5 1.5 0 013 0V11m0 0V6.5a1.5 1.5 0 013 0V14c0 4-2.5 7-6 7-2.6 0-4.2-1.4-5.6-3.6L3.3 13a1.5 1.5 0 012.5-1.6L8 14"/>',
+    scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10a4.5 4.5 0 017 0L12 12.5"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+    agua: '<path d="M12 3.5s6 6.3 6 10.5a6 6 0 01-12 0c0-4.2 6-10.5 6-10.5z"/><path d="M9 14.5a3 3 0 003 3"/>',
+    andar: '<circle cx="13.5" cy="4.5" r="1.8"/><path d="M10 21l2.2-6.2-2.7-2.6 1.2-4.4 3.3 2.7 3 .9M9.6 8.4L7 11.2M12.2 14.8L15 21"/>',
+    sofa: '<path d="M5 11V8.5A2.5 2.5 0 017.5 6h9A2.5 2.5 0 0119 8.5V11"/><path d="M3 11.5a1.5 1.5 0 013 0V14h12v-2.5a1.5 1.5 0 013 0V18H3zM5 18v2M19 18v2"/>',
+    dente: '<path d="M7.5 3.5C5 3.5 3.5 5.4 3.5 8c0 2.8 1.4 3.9 1.9 6.6.5 2.9 1 6.4 2.6 6.4 1.9 0 1.6-5 4-5s2.1 5 4 5c1.6 0 2.1-3.5 2.6-6.4.5-2.7 1.9-3.8 1.9-6.6 0-2.6-1.5-4.5-4-4.5-2 0-2.8 1-4.5 1s-2.5-1-4.5-1z"/>',
+    cha: '<path d="M4 9.5h12V14a5 5 0 01-5 5H9a5 5 0 01-5-5V9.5z"/><path d="M16 10.5h1.5a2.5 2.5 0 010 5H16M8 3.5v3M12 3.5v3"/>',
+    cafe: '<path d="M4 9.5h12V14a5 5 0 01-5 5H9a5 5 0 01-5-5V9.5z"/><path d="M16 10.5h1.5a2.5 2.5 0 010 5H16M8 6c0-1 1-1.5 1-2.5M12 6c0-1 1-1.5 1-2.5"/>',
+    refri: '<path d="M8 3h8l-.8 18H8.8L8 3z"/><path d="M8.3 8h7.4M8.6 16h6.8"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    moon: '<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
+    fork: '<path d="M7 3v7.5M4.8 3v4.8a2.2 2.2 0 004.4 0V3M7 10.5V21M17 21V3c-2.2 1.3-3.3 3.6-3.3 6.8 0 2.4 1.1 3.7 3.3 4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    bell: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    left: '<path d="M15 5l-7 7 7 7"/>',
+    right: '<path d="M9 5l7 7-7 7"/>',
+    trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9.5 7V4h5v3"/>',
+    book: '<path d="M5 4.5A1.5 1.5 0 016.5 3H19v15H6.5A1.5 1.5 0 005 19.5v-15z"/><path d="M5 19.5A1.5 1.5 0 006.5 21H19M9 7.5h6M9 11h4"/>',
+    chat: '<path d="M4 5h16v11H10l-4 4v-4H4V5z"/><path d="M8.5 10.5h7"/>',
+    list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".6"/><circle cx="4.8" cy="12" r=".6"/><circle cx="4.8" cy="17.5" r=".6"/>',
+    spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16v4M16.5 18h4"/>',
+    dica: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0012 3z"/>',
+    plate: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+    down: '<path d="M6 9l6 6 6-6"/>',
+    up: '<path d="M6 15l6-6 6 6"/>',
+    send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
+    flame: '<path d="M12 21c-3.6 0-6-2.5-6-6 0-3.9 3.3-5.7 4-10 2.6 1.6 4.1 4 4.4 6.4.8-.6 1.4-1.6 1.6-2.7C17.8 10.2 18 12 18 15c0 3.5-2.4 6-6 6z"/>',
+  };
+  const ic = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] || PATHS.info}</svg>`;
+
+  /** Ícone de uma ação escrita pela IA (pelas palavras). */
+  function actionIcon(txt) {
+    const s = String(txt).toLowerCase();
+    if (/água|agua|beba|hidrat/.test(s)) return 'agua';
+    if (/caminh|andar|ande|volta|passos/.test(s)) return 'andar';
+    if (/deit|sof[aá]|cama/.test(s)) return 'sofa';
+    if (/dente|escov/.test(s)) return 'dente';
+    if (/ch[aá]\b|chá/.test(s)) return 'cha';
+    return 'dica';
+  }
+
+  // ===========================================================================
+  // Utilidades de UI: aviso, folhas
   // ===========================================================================
   /** Aviso rápido. Com `act` = { label, fn } mostra um botão (ex.: Desfazer) e fica mais tempo. */
   function toast(msg, act) {
@@ -38,30 +103,6 @@
     toast._t = setTimeout(() => t.classList.remove('show'), act ? 7000 : Math.min(9000, Math.max(2800, String(msg).length * 55)));
   }
 
-  /** Chuva rápida de emojis para comemorar uma meta. */
-  function celebrate(emojis = ['🎉', '✨', '💧', '🔥']) {
-    if (reduceMotion()) return;
-    const root = document.body;
-    for (let i = 0; i < 14; i++) {
-      const el = document.createElement('span');
-      el.className = 'pf';
-      el.textContent = emojis[i % emojis.length];
-      const a = (Math.PI * 2 * i) / 14 + Math.random() * 0.4;
-      const dist = 90 + Math.random() * 90;
-      el.style.setProperty('--dx', `${Math.cos(a) * dist}px`);
-      el.style.setProperty('--dy', `${Math.sin(a) * dist - 40}px`);
-      el.style.setProperty('--rot', `${Math.round(Math.random() * 360 - 180)}deg`);
-      root.appendChild(el);
-      setTimeout(() => el.remove(), 1300);
-    }
-  }
-
-  function stopTimer() {
-    if (ui.timer) {
-      clearInterval(ui.timer.iv);
-      ui.timer = null;
-    }
-  }
   function runCloseHooks() {
     const hooks = ui.closeHooks;
     ui.closeHooks = [];
@@ -73,32 +114,30 @@
       }
     });
   }
-  function openModal(html) {
-    stopTimer();
+  function openSheet(html, opts = {}) {
     runCloseHooks();
     ui.sticky = false;
-    $('#modal-root').innerHTML = `<div class="overlay"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
+    ui.lock = !!opts.lock;
+    $('#modal-root').innerHTML = `<div class="overlay"><div class="sheet ${opts.cls || ''}" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
+    document.body.classList.add('has-sheet');
+    const first = $('#modal-root [autofocus]');
+    if (first) setTimeout(() => first.focus(), 60);
   }
-  function closeModal(force) {
-    if (ui.lock && !force) return; // a tela de primeiros passos não pode ser dispensada
-    stopTimer();
+  function closeSheet(force) {
+    if (ui.lock && !force) return;
     runCloseHooks();
     ui.sticky = false;
+    ui.lock = false;
     $('#modal-root').innerHTML = '';
+    document.body.classList.remove('has-sheet');
   }
-  /** Fechar por toque fora/Esc: respeita o modo "sticky" (gravação em andamento). */
-  const dismissModal = () => (ui.sticky ? undefined : closeModal());
+  const dismissSheet = () => (ui.sticky ? undefined : closeSheet());
+  const sheetHead = (title, sub = '') =>
+    `<div class="sh-head"><div><h2>${title}</h2>${sub ? `<p class="muted small">${sub}</p>` : ''}</div><button class="icon-btn" data-action="close-sheet" aria-label="Fechar">${ic('x')}</button></div>`;
 
-  // ---- Temas de cor ---------------------------------------------------------
-  // [id, nome, fundo, cartão, acento] — só para a pré-visualização; as cores reais estão no CSS
-  const THEMES = [
-    ['auto', 'Automático', 'linear-gradient(135deg,#0f1115 50%,#f5f6f8 50%)', '#7aa7ff', '#2f5bea'],
-    ['grafite', 'Grafite', '#0f1115', '#171a21', '#7aa7ff'],
-    ['claro', 'Claro', '#f5f6f8', '#ffffff', '#2f5bea'],
-    ['oled', 'Preto', '#000000', '#0e0e12', '#a78bfa'],
-    ['quente', 'Quente', '#14100d', '#1e1813', '#fb923c'],
-    ['oceano', 'Oceano', '#0a1420', '#111f30', '#22d3ee'],
-  ];
+  // ===========================================================================
+  // Tema
+  // ===========================================================================
   function applyTheme() {
     const t = S.state.settings.tema || 'auto';
     document.documentElement.setAttribute('data-theme', t);
@@ -107,560 +146,455 @@
     if (meta && bg) meta.setAttribute('content', bg);
   }
 
-  const getPath = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), S.state);
-  function setPath(path, val) {
-    const ks = path.split('.');
-    const last = ks.pop();
-    ks.reduce((o, k) => o[k], S.state)[last] = val;
-  }
-
-  const mealById = (id) => P.MEALS.find((m) => m.id === id);
-  const macroLine = (t) => `<b>${t.k} kcal</b> · P ${t.p} g · C ${t.c} g · G ${t.f} g`;
+  // ===========================================================================
+  // Peças comuns
+  // ===========================================================================
   const fmtDay = (k) => cap(U.parse(k).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
-
-  function persist(rerender = true) {
-    S.save();
-    if (rerender) render();
-  }
-
-  // ===========================================================================
-  // Feedback local (funciona sem internet e sem chave)
-  // ===========================================================================
-  function localFeedback(k) {
-    const set = S.state.settings;
-    const d = S.peekDay(k);
-    const s = S.dayStats(k);
-    const isToday = k === U.key();
-    const nowM = U.nowMin();
-    const out = [];
-    const add = (tone, text) => out.push({ tone, text });
-
-    if (!s.hasData) {
-      add('', isToday ? 'Nada registrado ainda. Primeiro passo: 500 ml de água e a primeira refeição no horário.' : 'Sem registros neste dia.');
-      return out;
-    }
-    const pend = P.MEALS.filter((m) => !m.opcional && !S.mealDone(d, m.id));
-    const late = isToday ? pend.filter((m) => nowM > U.minutes(S.mealTime(m)) + 45) : pend;
-    if (s.done === s.req) add('good', 'Todas as refeições planejadas foram feitas.');
-    else if (late.length) {
-      add('bad', `${isToday ? 'Atrasada' : 'Não feita'}${late.length > 1 ? 's' : ''}: ${late.map((m) => m.nome.toLowerCase()).join(', ')}. ${isToday ? 'Faça a refeição planejada agora — não pule nem junte duas.' : 'Sem compensar: siga o plano no próximo horário.'}`);
-    } else add('', `${s.done}/${s.req} refeições feitas. Mantenha os horários.`);
-
-    if (s.done === s.req || !isToday) {
-      if (s.p >= set.proteina * 0.9) add('good', `Proteína ${s.p} g: meta batida.`);
-      else add('bad', `Proteína ${s.p} g de ${set.proteina} g. Faltaram ~${Math.round(set.proteina - s.p)} g: comece a próxima refeição pela proteína.`);
-    }
-    if (s.extrasN > 0) {
-      add('bad', `${s.extrasK} kcal fora do plano (${s.extrasN} registro${s.extrasN > 1 ? 's' : ''}). Não compense: a próxima refeição é normal.`);
-    } else if (s.kcal > set.kcal * 1.05) {
-      add('bad', `${s.kcal} kcal: acima da meta de ${set.kcal}. Confira as porções (balança nas primeiras semanas).`);
-    }
-    if (d.agua >= set.agua) add('good', `Água: ${U.num(d.agua / 1000)} L, meta batida.`);
-    else if (!isToday || U.nowMin() > 17 * 60) add('bad', `Água: ${U.num(d.agua / 1000)} L de ${U.num(set.agua / 1000)} L.`);
-    if (s.move >= set.caminhada) add('good', `Movimento: ${s.move} min${s.treinoMin ? ` (${s.treinoMin} de treino)` : ''}, meta feita.`);
-    else if (!isToday) add('bad', `Movimento: ${s.move} de ${set.caminhada} min.`);
-    if (d.refri > set.refriMax) add('bad', `Refrigerante zero: ${d.refri} latas (limite ${set.refriMax}).`);
-    if (s.venci) add('good', `${s.venci} fissura${s.venci > 1 ? 's' : ''} vencida${s.venci > 1 ? 's' : ''}. Isso é disciplina de verdade.`);
-    return out.slice(0, 6);
-  }
-
-  // ===========================================================================
-  // Tela: HOJE
-  // ===========================================================================
-  const GEAR = '<button class="iconbtn" data-action="go" data-tab="ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>';
-  const ICON_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/></svg>';
-
-  function nextMeal(k) {
-    if (k !== U.key()) return null;
-    const d = S.peekDay(k);
-    const nowM = U.nowMin();
-    const closeM = U.minutes(S.state.settings.cozinhaFecha);
-    const pend = P.MEALS.filter((m) => !S.mealDone(d, m.id) && !(m.opcional && nowM > closeM));
-    pend.sort((a, b) => U.minutes(S.mealTime(a)) - U.minutes(S.mealTime(b)));
-    // obrigatórias primeiro: a próxima ainda no horário; se todas as pendentes já passaram, cobra a mais recente
-    const req = pend.filter((m) => !m.opcional);
-    return req.find((m) => U.minutes(S.mealTime(m)) + 45 >= nowM) || req[req.length - 1] || pend[0] || null;
-  }
-
-  /** Linha de um alimento contado por voz/texto. */
-  function foodRow(f) {
-    return `<li class="frow ${f.fora ? 'out' : ''}">
-      <div class="fname"><b>${esc(f.nome)}</b>${f.fora ? ' <span class="badge warn">fora do plano</span>' : ''}${f.fora && f.motivo ? `<small class="bad">${esc(f.motivo)}</small>` : ''}${f.obs ? `<small>${esc(f.obs)}</small>` : ''}</div>
-      <div class="fk"><b>${Math.round(f.kcal)}</b> kcal<small>P ${Math.round(f.p)} g</small></div>
-      <button class="icon-x" data-action="food-del" data-id="${f.id}" aria-label="Remover ${esc(f.nome)}">✕</button></li>`;
-  }
-
-  function mealCard(m, k) {
-    const d = S.peekDay(k);
-    const foods = S.foodsOf(d, m.id);
-    const hasFoods = foods.length > 0;
-    const planDone = S.planCounts(d, m.id);
-    const done = hasFoods || planDone;
-    const o = m.opcoes[S.optIndex(k, m)];
-    const time = S.mealTime(m);
-    const isToday = k === U.key();
-    const late = isToday && !done && !m.opcional && U.nowMin() > U.minutes(time) + 45;
-    const badges = (m.opcional ? '<span class="badge">opcional</span>' : '') + (late ? '<span class="badge warn">atrasada</span>' : '') + (hasFoods ? '<span class="badge ia">contado</span>' : '');
-    const tick = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-    const check = hasFoods
-      ? `<span class="check on" aria-hidden="true">${tick}</span>`
-      : `<button class="check" data-action="toggle-meal" data-id="${m.id}" aria-pressed="${planDone}" aria-label="${planDone ? 'Desmarcar' : 'Marcar como feita'}: ${esc(m.nome)}">${tick}</button>`;
-
-    let body;
-    if (hasFoods) {
-      const sum = foods.reduce((a, f) => ({ k: a.k + f.kcal, p: a.p + f.p, c: a.c + f.c, f: a.f + f.f }), { k: 0, p: 0, c: 0, f: 0 });
-      body = `<ul class="flist">${foods.map(foodRow).join('')}</ul>
-        <div class="macro">${macroLine({ k: Math.round(sum.k), p: Math.round(sum.p), c: Math.round(sum.c), f: Math.round(sum.f) })}</div>
-        <div class="mrow"><button class="btn sm" data-action="voz-open" data-meal="${m.id}">🎙️ Adicionar</button><button class="link small" data-action="pick-opt" data-id="${m.id}">ver opções do plano</button></div>`;
-    } else {
-      body = `<div class="opt-name">${planDone ? 'Plano' : 'Sugestão'}: ${esc(o.nome)} <button class="link small" data-action="pick-opt" data-id="${m.id}">trocar</button></div>
-        <details class="mini"><summary>ver itens</summary><ul class="items">${o.itens.map((i) => `<li>${esc(i.t)}</li>`).join('')}</ul></details>
-        <div class="macro">${macroLine(P.optTotals(o))}</div>
-        ${planDone ? '' : `<div class="tip">${esc(m.dica)}</div>
-        <div class="mrow"><button class="btn sm primary" data-action="toggle-meal" data-id="${m.id}">✓ Segui o plano</button><button class="btn sm" data-action="voz-open" data-meal="${m.id}">🎙️ Contar o que comi</button></div>`}`;
-    }
-    return `<article class="card meal ${done ? 'done' : ''} ${late ? 'late' : ''}">${check}
-      <div class="meal-body"><div class="meal-head"><span class="time">${time}</span><h3>${m.icone} ${esc(m.nome)}</h3>${badges}</div>${body}</div></article>`;
-  }
-
-  /** Comida fora de hora (contada por voz) e extras digitados à mão. */
-  function offPlanCard(k) {
-    const d = S.peekDay(k);
-    const ex = S.foodsOf(d, 'ex');
-    if (!ex.length && !d.extras.length) return '';
-    const tk = Math.round(ex.reduce((a, f) => a + f.kcal, 0) + d.extras.reduce((a, e) => a + e.kcal, 0));
-    return `<section class="card"><div class="row between"><h3>🍽️ Fora de hora</h3><b class="bad">+${tk} kcal</b></div>
-      ${ex.length ? `<ul class="flist">${ex.map(foodRow).join('')}</ul>` : ''}
-      ${d.extras.length ? `<div class="row wrap" style="margin-top:10px">${d.extras
-        .map((e, i) => `<span class="chip">${esc(e.label)} · ${e.kcal} kcal <button class="link" data-action="extra-del" data-i="${i}" aria-label="Remover">✕</button></span>`)
-        .join('')}</div>` : ''}
-      <p class="tiny muted" style="margin-top:8px">Sem compensar: a próxima refeição é normal.</p></section>`;
-  }
-
-  function treinosCard(k) {
-    const d = S.peekDay(k);
-    if (!d.treinos.length) return '';
-    return `<section class="card"><div class="row between"><h3>💪 Treinos</h3><span class="tiny muted">gasto é estimativa; não vira crédito para comer</span></div>
-      <ul class="flist">${d.treinos
-        .map(
-          (t) => `<li class="frow"><div class="fname"><b>${esc(t.tipo)}</b>${t.obs ? `<small>${esc(t.obs)}</small>` : ''}</div>
-            <div class="fk"><b>${t.min}</b> min<small>~${Math.round(t.kcal)} kcal</small></div>
-            <button class="icon-x" data-action="treino-del" data-id="${t.id}" aria-label="Remover treino">✕</button></li>`
-        )
-        .join('')}</ul></section>`;
-  }
-
-  function viewHoje() {
-    const k = ui.date;
-    const hoje = U.key();
-    const isToday = k === hoje;
-    const st = S.state;
-    const set = st.settings;
-    const d = S.peekDay(k);
-    const s = S.dayStats(k);
-    const nowM = U.nowMin();
+  function greeting() {
     const h = new Date().getHours();
-    const hello = !isToday ? 'Revisando o dia' : h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-    const nome = st.profile.nome ? `, ${esc(st.profile.nome.split(' ')[0])}` : '';
-    const pd = S.planDay(k);
-    const streak = S.streak();
-    const hasKey = !!set.apiKey;
+    const g = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    const nome = String(S.state.profile.nome || '').trim().split(/\s+/)[0];
+    return nome ? `${g}, ${esc(nome)}` : g;
+  }
+  const GEAR = `<button class="icon-btn" data-action="go" data-tab="ajustes" aria-label="Ajustes">${ic('gear')}</button>`;
+  const topbar = (title, eyebrow = '', right = '') =>
+    `<header class="top"><div class="top-l"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1></div><div class="top-r">${right}${GEAR}</div></header>`;
 
-    // status da cozinha
-    let status = '';
-    if (isToday) {
-      const first = U.minutes(S.mealTime(P.MEALS[0]));
-      const close = U.minutes(set.cozinhaFecha);
-      if (nowM < first) status = `🌙 Jejum até ${S.mealTime(P.MEALS[0])}. Beba 500 ml de água ao acordar.`;
-      else if (nowM >= close) status = '🔒 <b>Cozinha fechada.</b> Só água, chá ou gelatina zero.';
-      else status = `🟢 Cozinha aberta até ${set.cozinhaFecha}.`;
-    }
+  function tagChips(tags, max = 4) {
+    return tags
+      .filter((t) => D.TAGS[t])
+      .slice(0, max)
+      .map((t) => `<span class="tag ${D.TAGS[t].tom}">${esc(D.TAGS[t].nome)}</span>`)
+      .join('');
+  }
 
-    // próxima refeição
-    let nextHtml = '';
-    if (isToday) {
-      const nm = nextMeal(k);
-      if (nm) {
-        const diff = U.minutes(S.mealTime(nm)) - nowM;
-        const when = diff > 0 ? `em ${U.fmtDur(diff)}` : diff >= -45 ? 'agora' : `atrasada há ${U.fmtDur(-diff)}`;
-        const cls = diff < -45 ? 'warn' : 'good';
-        nextHtml = `<div class="card next">
-          <div class="eyebrow">Próxima refeição</div>
-          <div class="row between"><div class="big">${nm.icone} ${esc(nm.nome)}</div><div class="${cls}"><b>${S.mealTime(nm)}</b> · ${when}</div></div>
-        </div>`;
-      } else {
-        nextHtml = `<div class="card next"><div class="big">✅ Refeições do dia concluídas</div><div class="muted small">Agora é manter a cozinha fechada.</div></div>`;
-      }
-    }
-
-    const rest = set.kcal - s.kcal;
-    const over = rest < 0;
-    const protRest = Math.max(0, set.proteina - s.p);
-    const bar = (cls, pct, key) => {
-      const w = (U.clamp(pct, 0, 1) * 100).toFixed(1);
-      return `<div class="bar ${cls}"><i data-fx="${key}" data-prop="width" data-from="0%" data-to="${w}%" style="width:${w}%"></i></div>`;
+  function teaCtx(st) {
+    const last = st.last;
+    return {
+      tags: last ? last.tags : [],
+      tierId: st.plan ? st.plan.tier.id : '',
+      hour: new Date(st.now).getHours(),
+      evitarCafeina: !!S.state.settings.evitarCafeina,
+      seed: Math.floor(st.now / 86400000),
     };
-    const legend = (color, label, val) => `<div class="lg"><i style="background:${color}"></i><span>${label}</span><b>${val}</b></div>`;
-    const kcalColor = over && s.kcal > set.kcal * 1.05 ? 'var(--bad)' : 'var(--accent)';
+  }
+  function teaNow(st) {
+    const ctx = teaCtx(st);
+    const recentIa = st.last && st.last.ia && st.now - st.last.t < 10 * E.H ? st.last.ia.cha : '';
+    return E.pickTea(recentIa, ctx);
+  }
 
-    const fb = localFeedback(k);
+  function entryRow(e, opts = {}) {
+    const hits = S.corteHits(e);
+    const meal = E.isMeal(e);
+    return `<button class="entry ${meal ? '' : 'zero'}" data-action="entry-edit" data-id="${e.id}">
+      <span class="e-time">${U.hhmm(e.t)}</span>
+      <span class="e-main"><span class="e-title">${esc(e.titulo)}</span>
+        <span class="e-tags">${hits.length ? `<span class="tag bad">${ic('lock', 'xs')} furou: ${esc(hits.map(corteNome).join(', '))}</span>` : ''}${tagChips(e.tags, opts.full ? 6 : 3)}${meal ? '' : '<span class="tag good">não quebra o jejum</span>'}</span></span>
+      <span class="e-kcal">${n0(e.kcal)}<small>kcal</small></span>
+    </button>`;
+  }
+  const corteNome = (id) => (S.cortesList().find((c) => c.id === id) || { nome: id }).nome;
 
-    const dateNav = k <= st.profile.inicio && isToday ? '' : `<div class="row between" style="margin:-4px 0 10px">
-        <button class="btn sm ghost" data-action="date-prev" ${k <= st.profile.inicio ? 'disabled' : ''} aria-label="Dia anterior">‹ Anterior</button>
-        ${isToday ? '' : '<button class="btn sm" data-action="date-today">Voltar para hoje</button>'}
-        <button class="btn sm ghost" data-action="date-next" ${isToday ? 'disabled' : ''} aria-label="Próximo dia">Próximo ›</button>
+  // ===========================================================================
+  // Agora
+  // ===========================================================================
+  const MODOS = {
+    jejum: { cls: 'm-jejum', icon: 'clock', titulo: 'Em jejum' },
+    fechada: { cls: 'm-fechada', icon: 'moon', titulo: 'Cozinha fechada' },
+    manha: { cls: 'm-manha', icon: 'sun', titulo: 'Jejum da noite' },
+    liberado: { cls: 'm-liberado', icon: 'fork', titulo: 'Pode comer' },
+  };
+
+  function heroHTML(st) {
+    const t = st.now;
+    const M = MODOS[st.modo];
+    const cfg = S.cfg();
+    const tea = teaNow(st);
+    const falta = st.ate ? Math.max(0, st.ate - t) : 0;
+    const fasting = st.modo !== 'liberado';
+    let center = '';
+    let line = '';
+    if (st.modo === 'jejum') line = `Próxima refeição às <b>${U.whenLabel(st.ate, t)}</b>${st.plan && st.plan.leve ? ' · <b>leve</b>' : ''}`;
+    else if (st.modo === 'fechada') line = st.ate === st.nextOpen ? `A cozinha abre <b>${U.whenLabel(st.ate, t)}</b>` : `Pode quebrar o jejum a partir de <b>${U.whenLabel(st.ate, t)}</b>`;
+    else if (st.modo === 'manha') line = `Primeira refeição a partir das <b>${U.hhmm(st.ate)}</b>`;
+    else line = st.ate ? `A cozinha fecha às <b>${U.hhmm(st.ate)}</b> · daqui a ${U.fmtMs(st.ate - t)}` : 'Faça uma refeição de verdade, sentado, sem pressa.';
+
+    if (fasting) {
+      const ringed = st.pct != null;
+      center = `<div class="hero-clock ${ringed ? '' : 'plain'}">
+        ${ringed ? C.ring({ pct: st.pct, size: 176, stroke: 10, label: `${Math.round(st.pct * 100)}% do jejum` }) : ''}
+        <div class="hero-clock-in"><span class="hc-big">${U.fmtMs(falta)}</span><span class="hc-small">faltam</span></div>
       </div>`;
-
-    const parts = s.parts;
-    const breakdown = `Refeições ${Math.round(parts.refeicoes)}/40 · Água ${Math.round(parts.agua)}/15 · Movimento ${Math.round(parts.caminhada)}/15 · Refri ${parts.refri}/10 · Cozinha fechada ${parts.cozinha}/20`;
-
-    // tiles
-    const aguaPct = Math.round(U.clamp(d.agua / set.agua, 0, 1) * 100);
-    const dots = Array.from({ length: Math.max(set.refriMax, d.refri) }, (_, i) => `<i class="${i < d.refri ? (i >= set.refriMax ? 'on bad' : 'on') : ''}"></i>`).join('');
-    const movePct = s.move / set.caminhada;
-    const hint = P.VOICE_HINTS[ui.hintI % P.VOICE_HINTS.length];
-
-    return `<div class="stack">
-      <div class="top">
-        <div><div class="eyebrow">${fmtDay(k)}${pd >= 1 ? ` · dia ${pd}` : ''}</div><h1>${hello}${nome}</h1></div>
-        <div class="top-r"><div class="streak" title="Dias seguidos com 80+ pontos">🔥 ${streak} <small>${streak === 1 ? 'dia' : 'dias'}</small></div>${GEAR}</div>
-      </div>
-      ${dateNav}
-
-      <section class="card hero2">
-        <div class="hero">
-          ${C.rings(
-            [
-              { pct: s.kcal / set.kcal, color: kcalColor, key: 'r-kcal' },
-              { pct: s.p / set.proteina, color: 'var(--good)', key: 'r-prot' },
-              { pct: d.agua / set.agua, color: 'var(--info)', key: 'r-agua' },
-            ],
-            { big: s.score == null ? '–' : String(s.score), small: 'pontos', label: 'Calorias, proteína e água do dia' }
-          )}
-          <div class="hero-side">
-            <div class="eyebrow">${over ? 'acima da meta' : 'ainda pode comer'}</div>
-            <div class="bignum"><span data-count="${Math.abs(rest)}" data-cid="rest">${U.num(Math.abs(rest), 0)}</span> <small>kcal</small></div>
-            <div class="legend2">
-              ${legend(kcalColor, 'Calorias', `${U.num(s.kcal, 0)} / ${U.num(set.kcal, 0)}`)}
-              ${legend('var(--good)', 'Proteína', `${s.p} / ${set.proteina} g`)}
-              ${legend('var(--info)', 'Água', `${U.num(d.agua / 1000, 1)} / ${U.num(set.agua / 1000, 1)} L`)}
-            </div>
-          </div>
-        </div>
-        <div class="hero-foot">
-          <div class="bar-label"><span>Carboidrato</span><b>${s.c} / ${set.carbo} g</b></div>${bar(s.c > set.carbo ? 'warn' : 'blue', s.c / set.carbo, 'b-carbo')}
-          ${protRest > 0 && s.done > 0 ? `<p class="tiny muted" style="margin-top:8px">Faltam ~${Math.round(protRest)} g de proteína para a meta.</p>` : ''}
-        </div>
-        ${status ? `<div class="status">${status}</div>` : ''}
-      </section>
-
-      <button class="voicecta" data-action="voz-open">
-        <span class="vc-mic">${ICON_MIC}</span>
-        <span class="vc-txt"><b>Contar por voz</b><small id="vc-hint">${hasKey ? `“${esc(hint)}”` : 'Ative com a chave do Gemini em Ajustes'}</small></span>
-        <span class="vc-go" aria-hidden="true">›</span>
-      </button>
-
-      ${nextHtml}
-
-      <div class="bento">
-        <section class="tile water">
-          <div class="tile-h"><span>💧 Água</span><b>${U.num(d.agua / 1000, 2)} <small>/ ${U.num(set.agua / 1000, 1)} L</small></b></div>
-          <div class="glass" role="img" aria-label="${aguaPct}% da meta de água"><div class="fill" data-fx="agua" data-prop="height" data-from="0%" data-to="${aguaPct}%" style="height:${aguaPct}%"></div><span class="glass-pct">${aguaPct}%</span></div>
-          <div class="tile-actions">
-            <button class="btn sm" data-action="water" data-n="200">+200</button>
-            <button class="btn sm" data-action="water" data-n="500">+500</button>
-            <button class="btn sm ghost" data-action="water" data-n="-200" aria-label="Tirar 200 ml">−</button>
-          </div>
-        </section>
-        <section class="tile">
-          <div class="tile-h"><span>🏃 Movimento</span></div>
-          <div class="move-row">
-            ${C.ring({ pct: movePct, size: 66, stroke: 8, color: 'var(--good)', big: String(s.move), small: 'min', label: 'Minutos de movimento', key: 'r-move' })}
-            <div class="move-info"><span>meta ${set.caminhada} min</span><span>🚶 ${d.caminhada} · 💪 ${s.treinoMin}</span></div>
-          </div>
-          <div class="tile-actions">
-            <button class="btn sm" data-action="walk" data-n="10">+10 caminhada</button>
-            <button class="btn sm" data-action="voz-open" data-hint="treino" aria-label="Contar um treino por voz">🎙️ Treino</button>
-          </div>
-        </section>
-        <section class="tile">
-          <div class="tile-h"><span>🥤 Refri zero</span><b class="${d.refri > set.refriMax ? 'bad' : ''}">${d.refri} <small>/ ${set.refriMax}</small></b></div>
-          <div class="cans">${dots}</div>
-          <div class="tile-actions">
-            <button class="btn sm" data-action="refri" data-n="1">+1 lata</button>
-            <button class="btn sm ghost" data-action="refri" data-n="-1" aria-label="Tirar uma lata">−</button>
-          </div>
-        </section>
-      </div>
-
-      <div>
-        <div class="sec-title"><h2>Diário de ${isToday ? 'hoje' : 'o dia'}</h2><span class="tiny muted">${s.done}/${s.req} refeições</span></div>
-        ${P.MEALS.map((m) => mealCard(m, k)).join('')}
-      </div>
-
-      ${offPlanCard(k)}
-      ${treinosCard(k)}
-
-      <div class="actions3">
-        <button class="btn" data-action="fissura"><span>🧊</span>Fissura</button>
-        <button class="btn" data-action="extra"><span>🍽️</span>Comi fora do plano</button>
-        <button class="btn" data-action="weight"><span>⚖️</span>Registrar peso</button>
-      </div>
-
-      <section class="card">
-        <div class="row between"><h2>Feedback do dia</h2>${hasKey ? '<button class="btn sm" data-action="ask-day">🤖 Coach</button>' : ''}</div>
-        <ul class="fb" style="margin-top:10px">${fb.map((f) => `<li class="${f.tone}">${esc(f.text)}</li>`).join('')}</ul>
-      </section>
-
-      <button class="btn block ${d.fechou ? '' : 'primary'}" data-action="close-day">${d.fechou ? '🔒 Dia encerrado · toque para reabrir' : '🔒 Encerrar o dia (cozinha fechada)'}</button>
-      <details class="small muted"><summary>Como os pontos são calculados</summary><p style="margin-top:6px">${breakdown}. Refri e “cozinha fechada” só contam quando o dia é encerrado (ou já passou). Treinos somam no movimento. Itens contados que a IA marcou como “fora do plano” tiram os pontos de cozinha fechada. Sequência = dias seguidos com 80+ pontos.</p></details>
-    </div>`;
-  }
-  // ===========================================================================
-  // Tela: PROGRESSO
-  // ===========================================================================
-  function etaInfo(kg) {
-    const pr = S.state.profile;
-    const need = kg - pr.meta1;
-    if (need <= 0) return { done: true };
-    const tr = S.trend();
-    const real = tr != null && tr < -0.1;
-    // o ritmo real inicial é inflado pela perda de água: limita a um valor sustentável na previsão
-    const rate = real ? U.clamp(-tr, 0.3, Math.max(pr.ritmo * 1.5, 1.5)) : pr.ritmo;
-    const weeks = need / rate;
-    return { weeks, rate, basis: real ? 'seu ritmo real' : 'o ritmo planejado', date: U.addDays(U.key(), Math.ceil(weeks * 7)) };
-  }
-
-  function viewProgresso() {
-    const st = S.state;
-    const pr = st.profile;
-    const ws = S.weightsSorted();
-    const cur = ws[ws.length - 1];
-    const prev = ws.length > 1 ? ws[ws.length - 2] : null;
-    const lost = pr.pesoInicial - cur.kg;
-    const lostPct = (lost / pr.pesoInicial) * 100;
-    const delta = prev ? cur.kg - prev.kg : null;
-    const tr = S.trend();
-    const faseTotal = pr.pesoInicial - pr.meta1;
-    const faseProg = faseTotal > 0 ? U.clamp(lost / faseTotal, 0, 1) : 0;
-    const eta = etaInfo(cur.kg);
-    const hoje = U.key();
-
-    // resumo de 7 dias
-    let n = 0, sumScore = 0, sumK = 0, sumP = 0, aguaOk = 0, walk = 0, venci = 0, cedi = 0, daysFull = 0;
-    for (let i = 0; i < 7; i++) {
-      const k = U.addDays(hoje, -i);
-      if (k < pr.inicio) continue;
-      const s = S.dayStats(k);
-      const d = S.peekDay(k);
-      if (!s.hasData) continue;
-      n++;
-      sumScore += s.score;
-      sumK += s.kcal;
-      sumP += s.p;
-      if (d.agua >= st.settings.agua) aguaOk++;
-      walk += s.move;
-      venci += s.venci;
-      cedi += s.cedi;
-      if (s.done === s.req) daysFull++;
+    } else {
+      const last = st.plan;
+      const size = last && t - st.last.t < 14 * E.H ? E.nextSize(last) : null;
+      center = `<div class="hero-free"><span class="hf-big">${st.last && t - st.last.t < 14 * E.H ? 'Jejum cumprido' : 'Janela aberta'}</span>
+        ${size ? `<span class="hf-size">Próxima refeição: <b>${esc(size.txt)}</b></span>` : ''}</div>`;
     }
-    const avg = (v) => (n ? Math.round(v / n) : '–');
 
-    // marcos
-    const min = Math.min(...ws.map((w) => w.kg));
-    const marks = [];
-    for (let t = Math.floor((pr.pesoInicial - 0.01) / 10) * 10; t > pr.metaFinal; t -= 10) marks.push(t);
-    marks.push(pr.metaFinal);
-    const nextMark = marks.find((t) => min > t);
-    const markHtml = marks
-      .map((t) => `<span class="ms ${min <= t ? 'got' : t === nextMark ? 'next' : ''}">${t} kg${min <= t ? ' ✓' : ''}</span>`)
-      .join('');
-
-    const hist = ws
-      .slice()
-      .reverse()
-      .map(
-        (w) => `<li><span>${U.dateLabel(w.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}${w.inicial ? ' <span class="badge">inicial</span>' : ''}</span>
-          <span><b>${U.num(w.kg)} kg</b>${w.cintura ? ` · cintura ${U.num(w.cintura)} cm` : ''}</span>
-          ${w.inicial ? '<span></span>' : `<button class="link bad" data-action="weight-del" data-id="${w.id}" aria-label="Apagar">apagar</button>`}</li>`
-      )
-      .join('');
-
-    return `<div class="stack">
-      <div class="top"><div><div class="eyebrow">Desde ${U.dateLabel(pr.inicio, { day: '2-digit', month: 'long' })}</div><h1>Progresso</h1></div>
-        <div class="top-r"><button class="btn sm primary" data-action="weight">⚖️ Pesar</button>${GEAR}</div></div>
-
-      <div class="grid2">
-        <div class="stat"><div class="l">Peso atual</div><div class="v">${U.num(cur.kg)} <small>kg</small></div>
-          <div class="d ${delta == null ? 'muted' : delta <= 0 ? 'good' : 'bad'}">${delta == null ? 'primeira pesagem' : (delta > 0 ? '+' : '') + U.num(delta) + ' kg desde a anterior'}</div></div>
-        <div class="stat"><div class="l">Perdido</div><div class="v">${U.num(Math.max(lost, -999))} <small>kg</small></div>
-          <div class="d muted">${U.num(lostPct)}% do peso inicial</div></div>
-        <div class="stat"><div class="l">IMC</div><div class="v">${U.num(S.bmi(cur.kg))}</div>
-          <div class="d muted">início: ${U.num(S.bmi(pr.pesoInicial))}</div></div>
-        <div class="stat"><div class="l">Ritmo real</div><div class="v">${tr == null ? '–' : U.num(Math.abs(tr), 2)} <small>kg/sem</small></div>
-          <div class="d muted">${tr == null ? 'precisa de 3+ pesagens' : tr < 0 ? 'perdendo' : 'sem queda'} · plano ${U.num(pr.ritmo)}</div></div>
-      </div>
-
-      <section class="card">
-        <div class="row between"><h2>Fase 1 · ${U.num(pr.meta1)} kg</h2><b>${Math.round(faseProg * 100)}%</b></div>
-        <div class="bar" style="margin-top:10px"><i style="width:${faseProg * 100}%"></i></div>
-        <p class="small muted" style="margin-top:8px">${
-          eta.done
-            ? '🎉 Meta da fase 1 atingida!'
-            : `Faltam <b class="${''}">${U.num(cur.kg - pr.meta1)} kg</b>. Mantendo ${eta.basis} (${U.num(eta.rate, 2)} kg/sem): ~${Math.ceil(eta.weeks)} semanas, por volta de <b>${U.dateLabel(eta.date, { day: '2-digit', month: 'long' })}</b>.`
-        }</p>
-      </section>
-
-      <section class="card">
-        <h2>Peso ao longo do tempo</h2>
-        ${C.weightChart()}
-        <div class="legend"><span><i></i>média 7 dias</span><span><i class="p"></i>ritmo planejado</span><span><i class="m"></i>meta fase 1</span></div>
-        <p class="tiny muted" style="margin-top:6px">Pese-se sempre no mesmo horário (ao acordar, após o banheiro). O peso oscila 1–2 kg por água: olhe a linha verde, não o ponto isolado.</p>
-      </section>
-
-      <section class="card">
-        <h2>Calorias dos últimos 7 dias</h2>
-        <div style="margin-top:6px">${C.weekBars()}</div>
-        <p class="tiny muted" style="margin-top:4px">Verde: 80+ pontos · amarelo: 50–79 · vermelho: abaixo de 50 ou acima da meta. A linha tracejada é a meta.</p>
-      </section>
-
-      <section class="card">
-        <h2>Últimos 7 dias</h2>
-        <div class="kv" style="margin-top:10px">
-          <span>Pontos médios</span><span>${avg(sumScore)} / 100</span>
-          <span>Dias com todas as refeições</span><span>${daysFull} / ${n || 0}</span>
-          <span>Calorias médias</span><span>${avg(sumK)} kcal</span>
-          <span>Proteína média</span><span>${avg(sumP)} g</span>
-          <span>Dias com meta de água</span><span>${aguaOk} / ${n || 0}</span>
-          <span>Movimento total (caminhada + treino)</span><span>${walk} min</span>
-          <span>Fissuras vencidas / cedeu</span><span>${venci} / ${cedi}</span>
-        </div>
-        ${st.settings.apiKey ? '<button class="btn block" style="margin-top:12px" data-action="ask-week">🤖 Análise da semana com o coach</button>' : ''}
-      </section>
-
-      <section class="card"><h2>Adesão (5 semanas)</h2><div style="margin-top:10px">${C.heatmap()}</div>
-        <p class="tiny muted" style="margin-top:8px">Verde: 80+ pontos · amarelo: 50–79 · vermelho: abaixo de 50.</p></section>
-
-      <section class="card"><h2>Marcos de peso</h2><div class="milestones" style="margin-top:10px">${markHtml}</div></section>
-
-      <details class="acc"><summary>Histórico de pesagens</summary><div class="inner"><ul class="wlist">${hist}</ul></div></details>
-    </div>`;
-  }
-
-  // ===========================================================================
-  // Tela: PLANO
-  // ===========================================================================
-  function viewPlano() {
-    const set = S.state.settings;
-    const req = P.MEALS.filter((m) => !m.opcional);
-    const range = (key, fn) => fn(...req.map((m) => fn(...m.opcoes.map((o) => P.optTotals(o)[key]))));
-    const sumMin = req.reduce((a, m) => a + Math.min(...m.opcoes.map((o) => P.optTotals(o).k)), 0);
-    const sumMax = req.reduce((a, m) => a + Math.max(...m.opcoes.map((o) => P.optTotals(o).k)), 0);
-    void range;
-
-    const mealsHtml = P.MEALS.map(
-      (m) => `<div style="margin-top:14px"><h3>${m.icone} ${esc(m.nome)} · ${S.mealTime(m)}</h3><p class="tip">${esc(m.dica)}</p>
-        ${m.opcoes
-          .map((o) => {
-            const t = P.optTotals(o);
-            return `<div class="opt"><b>${esc(o.nome)}</b> ${o.sc ? '<span class="badge">sem carbo de prato</span>' : ''}
-              <ul class="items">${o.itens.map((i) => `<li>${esc(i.t)}</li>`).join('')}</ul><div class="macro">${macroLine(t)}</div></div>`;
-          })
+    // jantar: perto de fechar e faz tempo que não come
+    let nudge = '';
+    if (st.modo === 'liberado' && st.ate && st.ate - t <= 90 * E.MIN && (!st.last || t - st.last.t >= 4 * E.H)) {
+      nudge = `<p class="hero-nudge">${ic('alert', 'sm')} Se ainda vai jantar, a hora é agora: depois das ${U.hhmm(st.ate)} a cozinha fecha.</p>`;
+    }
+    const chips = fasting
+      ? `<div class="drinks"><span class="drinks-l">Liberado agora</span>${E.drinks(cfg, t, tea)
+          .map((d) => `<span class="drink" title="${esc(d.obs)}">${ic(d.ic, 'sm')}${esc(d.nome)}</span>`)
           .join('')}</div>`
-    ).join('');
+      : '';
+    const lastLine = st.last
+      ? `<p class="hero-last">Última: ${esc(st.last.titulo)} · ~${n0(st.last.kcal)} kcal · ${U.whenLabel(st.last.t, t)}</p>`
+      : '<p class="hero-last">Nenhuma refeição registrada nas últimas horas.</p>';
+    return `<section class="hero ${M.cls}" aria-live="polite">
+      <div class="hero-top"><span class="hero-badge">${ic(M.icon, 'sm')}${M.titulo}</span>
+        ${st.plan && st.now < st.plan.ate ? `<button class="hero-why" data-action="why">Por que ${fmtGap(st.plan)}?</button>` : ''}</div>
+      ${center}
+      <p class="hero-line">${line}</p>
+      ${nudge}
+      ${chips}
+      <div class="hero-actions">
+        ${fasting ? `<button class="btn on-hero" data-action="hunger">${ic('plate', 'sm')} Tô com fome</button>` : `<button class="btn on-hero" data-action="what-eat">${ic('fork', 'sm')} O que comer?</button>`}
+        <button class="btn on-hero solid" data-action="log-open">${ic('plus', 'sm')} Registrar</button>
+      </div>
+      ${lastLine}
+    </section>`;
+  }
+  const fmtGap = (p) => {
+    const h = Math.round(p.gapH * 2) / 2;
+    return `${U.num(h, 1)} h`;
+  };
 
-    const ul = (arr) => `<ul class="pill-list">${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  function logCta() {
+    const ex = D.EXEMPLOS[Math.floor(Date.now() / 86400000) % D.EXEMPLOS.length];
+    return `<section class="card log-cta">
+      <div class="lc-head"><h2>Comeu alguma coisa?</h2><p class="muted small">Conte do jeito que foi. Ex.: <i>“${esc(ex)}”</i></p></div>
+      <div class="lc-btns">
+        <button class="lc-btn" data-action="log-voice">${ic('mic')}<span>Falar</span></button>
+        <button class="lc-btn" data-action="log-photo">${ic('cam')}<span>Foto</span></button>
+        <button class="lc-btn" data-action="log-text">${ic('pen')}<span>Escrever</span></button>
+        <button class="lc-btn ghost" data-action="log-manual">${ic('hand')}<span>No olho</span></button>
+      </div>
+    </section>`;
+  }
 
+  function planCard(st) {
+    const p = st.plan;
+    const t = st.now;
+    if (!p || !st.last || (t >= p.ate && t - st.last.t > 10 * E.H)) return '';
+    // refeição em mais de um registro (segundo prato, sobremesa): o cartão mostra a refeição inteira
+    const e = (p.junto > 1 && E.mealOf(S.state.log, p)) || st.last;
+    const ia = e.ia || null;
+    const tea = teaNow(st);
+    const acts = ia && ia.agora && ia.agora.length ? ia.agora.map((txt) => ({ ic: actionIcon(txt), txt })) : E.nowActions(e, p);
+    // a sugestão da IA vale se foi feita para este registro; numa refeição somada o plano mudou, então vale a do app
+    const iaNext = st.last.ia && st.last.ia.proxima && st.last.ia.proxima.o_que ? st.last.ia.proxima : null;
+    const next = iaNext || E.nextMeal(e, p);
+    const size = E.nextSize(p);
+    const showActs = t - e.t < 2 * E.H && acts.length;
+    const cfg = S.cfg();
+    const rows = [];
+    if (showActs) {
+      rows.push(`<li class="tl now"><span class="tl-dot">${ic('spark', 'xs')}</span><div class="tl-body"><span class="tl-when">Agora</span>
+        <ul class="acts">${acts.map((a) => `<li>${ic(a.ic, 'sm')}<div><b>${esc(a.txt)}</b>${a.pq ? `<small>${esc(a.pq)}</small>` : ''}</div></li>`).join('')}</ul></div></li>`);
+    }
+    if (t < p.ate) {
+      const bebe = [`água`, `chá de ${tea.nome}`];
+      if (!cfg.evitarCafeina && new Date(t).getHours() < 16) bebe.push('café puro');
+      const quando = p.overnight ? `Cozinha fechada até ${U.whenLabel(p.ate, t)}` : `Até ${U.whenLabel(p.ate, t)}`;
+      rows.push(`<li class="tl"><span class="tl-dot">${ic(p.overnight ? 'moon' : 'clock', 'xs')}</span><div class="tl-body"><span class="tl-when">${quando} · jejum de ${U.fmtMs(p.ate - p.t)}</span>
+        <b>Jejum: só ${esc(bebe.join(', '))}.</b><small>Nada de beliscar. Se a fome apertar, toque em “Tô com fome”.</small></div></li>`);
+    } else {
+      rows.push(`<li class="tl done"><span class="tl-dot">${ic('check', 'xs')}</span><div class="tl-body"><span class="tl-when">${U.whenLabel(p.ate, t)}</span><b>Jejum cumprido.</b></div></li>`);
+    }
+    const menu = `<b>${esc(next.o_que)}</b>
+      ${next.alternativas && next.alternativas.length ? `<small>ou ${esc(next.alternativas.join(' · '))}</small>` : ''}
+      ${next.evitar ? `<small class="warn-t">Evite: ${esc(next.evitar)}</small>` : ''}`;
+    if (!p.overnight) {
+      rows.push(`<li class="tl meal"><span class="tl-dot">${ic('fork', 'xs')}</span><div class="tl-body"><span class="tl-when">${U.whenLabel(p.ate, t)} · próxima refeição ${esc(size.txt)}</span>${menu}</div></li>`);
+      rows.push(`<li class="tl"><span class="tl-dot">${ic('moon', 'xs')}</span><div class="tl-body"><span class="tl-when">${U.whenLabel(p.close, t)}</span><b>A cozinha fecha.</b></div></li>`);
+    } else {
+      rows.push(`<li class="tl meal"><span class="tl-dot">${ic('sun', 'xs')}</span><div class="tl-body"><span class="tl-when">${t < p.ate ? `A partir de ${U.whenLabel(p.ate, t)} · primeira refeição` : 'Primeira refeição'}</span>${menu}</div></li>`);
+    }
+    const why = ui.open.why
+      ? `<div class="why">${E.explain(p, cfg).map((x) => `<p>${esc(x)}</p>`).join('')}<button class="link small" data-action="go-guia" data-id="como">Ver as regras no Guia</button></div>`
+      : '';
+    const notifOn = S.state.settings.notif && 'Notification' in window && Notification.permission === 'granted';
+    return `<section class="card plan ${ui.flash ? 'flash' : ''}" id="plan">
+      <div class="card-h"><div><span class="eyebrow">Depois de ${U.whenLabel(e.t, t)}</span><h2>${esc(e.titulo)}</h2></div><span class="pill">${esc(p.tier.nome)} · ~${n0(p.kcalJunto)} kcal</span></div>
+      ${ia && ia.comentario ? `<p class="ai-say">${ic('spark', 'sm')}<span>${esc(ia.comentario)}</span></p>` : ''}
+      <ol class="timeline">${rows.join('')}</ol>
+      <div class="plan-foot">
+        <button class="chip" data-action="why" aria-expanded="${!!ui.open.why}">${ic('info', 'xs')} Por que ${fmtGap(p)}?</button>
+        ${t < p.ate ? `<button class="chip" data-action="ics" data-t="${p.ate}">${ic('cal', 'xs')} Lembrete no calendário</button>` : ''}
+        ${t < p.ate && !notifOn && 'Notification' in window ? `<button class="chip" data-action="notif-on">${ic('bell', 'xs')} Avisar aqui</button>` : ''}
+      </div>
+      ${why}
+    </section>`;
+  }
+
+  function todayCard() {
+    const k = S.today();
+    const list = S.dayEntries(k);
+    const sum = S.daySummary(k);
+    const r = S.ref();
+    const nf = E.nightFast(S.state.log, k);
+    const cortes = S.cortesList();
+    const hits = S.cortesOfDay(k);
+    if (!list.length) {
+      return `<section class="card"><div class="card-h"><h2>Hoje</h2></div>
+        <p class="muted small">Nada registrado hoje ainda.${nf ? ` Jejum da noite: ${U.fmtMs(nf * E.H)}.` : ''}</p>
+        ${cortes.length ? cortesLine(cortes, hits) : ''}</section>`;
+    }
+    const pct = U.clamp(sum.kcal / r.ref, 0, 1.6);
+    const over = sum.kcal > r.ref * 1.1;
+    return `<section class="card today">
+      <div class="card-h"><h2>Hoje</h2><button class="link small" data-action="go-diario">Diário</button></div>
+      <div class="entries">${list.map((e) => entryRow(e)).join('')}</div>
+      <div class="totals">
+        <div class="tot-row"><span><b>~${n0(sum.kcal)}</b> kcal</span><span class="muted small">referência ~${n0(r.ref)}</span></div>
+        <div class="bar ${over ? 'over' : ''}"><i style="width:${(Math.min(pct, 1) * 100).toFixed(1)}%"></i>${pct > 1 ? `<i class="extra" style="width:${(Math.min(pct - 1, 0.6) * 100).toFixed(1)}%"></i>` : ''}</div>
+        <div class="macros"><span>Proteína <b>${n0(sum.p)}</b>/${r.prot} g</span><span>Fibra <b>${n0(sum.fibra)}</b> g</span><span>Sódio <b>${U.num(sum.sodio / 1000, 1)}</b> g</span></div>
+        ${nf ? `<p class="small muted">Jejum da noite: <b>${U.fmtMs(nf * E.H)}</b></p>` : ''}
+      </div>
+      ${cortes.length ? cortesLine(cortes, hits) : ''}
+    </section>`;
+  }
+
+  function cortesLine(cortes, hits) {
+    return `<div class="cortes-line"><span class="eyebrow">Suas restrições hoje</span><div class="chips">${cortes
+      .map((c) => `<span class="cchip ${hits.has(c.id) ? 'hit' : ''}">${hits.has(c.id) ? ic('x', 'xs') : ic('check', 'xs')}${esc(c.nome)}</span>`)
+      .join('')}</div></div>`;
+  }
+
+  function weightMini() {
+    const pr = S.state.profile;
+    const cur = S.currentWeight();
+    const kg = cur ? cur.kg : pr.pesoInicial;
+    const lost = pr.pesoInicial - kg;
+    const tr = S.trend();
+    return `<section class="card wmini">
+      <div class="wm-l"><span class="eyebrow">Peso</span><b class="wm-kg">${U.num(kg)} kg</b>
+        <span class="small muted">${lost > 0.05 ? `−${U.num(lost)} kg desde o início` : lost < -0.05 ? `+${U.num(-lost)} kg desde o início` : 'peso inicial'}${tr != null ? ` · ${tr <= 0 ? '−' : '+'}${U.num(Math.abs(tr))} kg/sem` : ''}</span></div>
+      <button class="btn sm" data-action="weight-add">${ic('scale', 'sm')} Pesar</button>
+    </section>`;
+  }
+
+  function tipCard() {
+    const i = Math.floor(Date.now() / 86400000) % D.REGRAS.length;
+    const [t, d] = D.REGRAS[i];
+    return `<section class="card tip"><span class="tip-ic">${ic('dica')}</span><div><b>${esc(t)}</b><p class="small muted">${esc(d)}</p></div></section>`;
+  }
+
+  function viewAgora() {
+    const st = S.status();
     return `<div class="stack">
-      <div class="top"><div><div class="eyebrow">Seu plano restrito</div><h1>Plano</h1></div><div class="top-r">${GEAR}</div></div>
-
-      <section class="card">
-        <div class="kv">
-          <span>Meta de calorias</span><span>~${U.num(set.kcal, 0)} kcal</span>
-          <span>Faixa real (4 refeições)</span><span>${U.num(sumMin, 0)}–${U.num(sumMax, 0)} kcal</span>
-          <span>Proteína</span><span>~${set.proteina} g</span>
-          <span>Carboidrato</span><span>até ${set.carbo} g</span>
-          <span>Água</span><span>${U.num(set.agua / 1000, 1)} L</span>
-          <span>Caminhada</span><span>${set.caminhada} min</span>
-          <span>Cozinha fecha</span><span>${set.cozinhaFecha}</span>
-        </div>
-        <p class="small muted" style="margin-top:10px">Modo ${set.lowcarb ? '<b>low-carb estrito</b> (só opções sem carboidrato de prato)' : 'padrão (carboidrato de prato no café e no almoço)'} · mude em Ajustes.</p>
-      </section>
-
-      <details class="acc" open><summary>Regras de ouro</summary><div class="inner"><ol class="rules">${P.REGRAS.map(([t, d]) => `<li><b>${esc(t)}</b> ${esc(d)}</li>`).join('')}</ol></div></details>
-      <details class="acc"><summary>Refeições e opções</summary><div class="inner">${mealsHtml}</div></details>
-      <details class="acc"><summary>O que pode, o que limitar, o que fica fora</summary><div class="inner">
-        <h3 class="good">À vontade</h3>${ul(P.LIVRES)}
-        <h3 class="warn" style="margin-top:14px">Com limite</h3>${ul(P.LIMITADOS)}
-        <h3 class="bad" style="margin-top:14px">Fora do plano</h3>${ul(P.FORA)}</div></details>
-      <details class="acc"><summary>Lista de compras (1 semana)</summary><div class="inner">
-        ${P.COMPRAS.map((c) => `<h3 style="margin-top:10px">${esc(c.cat)}</h3>${ul(c.itens)}`).join('')}
-        <p class="tiny muted" style="margin-top:10px">Quantidades aproximadas para 7 dias; ajuste conforme as opções que você escolher.</p></div></details>
-      <details class="acc"><summary>Protocolo anti-fissura</summary><div class="inner"><ol class="rules">${P.PROTOCOLO.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div></details>
-      <details class="acc"><summary>Movimento</summary><div class="inner">${ul(P.MOVIMENTO)}</div></details>
-      <details class="acc"><summary>Saúde, exames e sinais de alerta</summary><div class="inner">
-        <h3>Exames para pedir ao médico</h3>${ul(P.SAUDE.exames)}
-        <h3 class="bad" style="margin-top:14px">Procure atendimento se houver</h3>${ul(P.SAUDE.alertas)}
-        <h3 style="margin-top:14px">Observações</h3>${ul(P.SAUDE.notas)}</div></details>
-      <details class="acc"><summary>Como a meta foi calculada</summary><div class="inner"><p class="small">${esc(P.CALCULO.texto(S.currentWeight().kg, S.state.profile.altura, S.state.profile.idade, set.kcal))}</p></div></details>
+      ${topbar(greeting(), esc(fmtDay(U.key())))}
+      ${heroHTML(st)}
+      ${planCard(st)}
+      ${logCta()}
+      ${todayCard()}
+      ${weightMini()}
+      ${tipCard()}
+      <p class="disclaimer">Estimativas aproximadas. O app não substitui médico ou nutricionista.</p>
     </div>`;
   }
 
   // ===========================================================================
-  // Tela: COACH (Gemini)
+  // Diário
+  // ===========================================================================
+  function viewDiario() {
+    const segs = [['dias', 'Dias'], ['semana', 'Semana'], ['peso', 'Peso']];
+    const body = ui.seg === 'semana' ? diarioSemana() : ui.seg === 'peso' ? diarioPeso() : diarioDias();
+    return `<div class="stack">
+      ${topbar('Diário', 'O que você comeu e como está indo')}
+      <div class="seg" role="tablist">${segs.map(([id, l]) => `<button role="tab" aria-selected="${ui.seg === id}" data-action="seg" data-seg="${id}">${l}</button>`).join('')}</div>
+      ${body}
+    </div>`;
+  }
+
+  function diarioDias() {
+    const hoje = S.today();
+    const k = ui.date || hoje;
+    const list = S.dayEntries(k);
+    const sum = S.daySummary(k);
+    const r = S.ref();
+    const nf = E.nightFast(S.state.log, k);
+    const cortes = S.cortesList();
+    const hits = S.cortesOfDay(k);
+    return `<div class="daynav">
+        <button class="icon-btn" data-action="day-prev" aria-label="Dia anterior">${ic('left')}</button>
+        <div class="dn-mid"><b>${k === hoje ? 'Hoje' : k === U.addDays(hoje, -1) ? 'Ontem' : esc(fmtDay(k))}</b>${k === hoje || k === U.addDays(hoje, -1) ? `<span class="small muted">${esc(fmtDay(k))}</span>` : ''}</div>
+        <button class="icon-btn" data-action="day-next" aria-label="Próximo dia" ${k >= hoje ? 'disabled' : ''}>${ic('right')}</button>
+      </div>
+      <section class="card">
+        ${list.length ? `<div class="entries">${list.map((e) => entryRow(e, { full: true })).join('')}</div>` : '<p class="muted small">Nada registrado neste dia.</p>'}
+        <button class="btn block ghost add-day" data-action="log-open" data-day="${k}">${ic('plus', 'sm')} Adicionar neste dia</button>
+      </section>
+      ${list.length ? `<section class="card">
+        <div class="card-h"><h2>Totais do dia</h2></div>
+        <div class="kv">
+          <div><span>Calorias</span><b>~${n0(sum.kcal)} kcal</b><small>referência ~${n0(r.ref)}</small></div>
+          <div><span>Proteína</span><b>${n0(sum.p)} g</b><small>referência ~${r.prot} g</small></div>
+          <div><span>Carboidrato</span><b>${n0(sum.c)} g</b></div>
+          <div><span>Gordura</span><b>${n0(sum.f)} g</b></div>
+          <div><span>Fibra</span><b>${n0(sum.fibra)} g</b><small>bom: 25 g ou mais</small></div>
+          <div><span>Sódio</span><b>${U.num(sum.sodio / 1000, 1)} g</b><small>OMS: menos de 2 g</small></div>
+          <div><span>Refeições</span><b>${sum.refeicoes}</b></div>
+          <div><span>Jejum da noite</span><b>${nf ? U.fmtMs(nf * E.H) : '—'}</b></div>
+        </div>
+        ${cortes.length ? cortesLine(cortes, hits) : ''}
+      </section>` : ''}`;
+  }
+
+  function diarioSemana() {
+    const end = U.addDays(S.today(), ui.weekOff * 7);
+    const wk = S.weekStats(end);
+    const first = wk.days[0].k;
+    const label = ui.weekOff === 0 ? 'Últimos 7 dias' : `${U.dateLabel(first)} a ${U.dateLabel(end)}`;
+    const stat = (l, v, s = '') => `<div><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+    return `<div class="daynav">
+        <button class="icon-btn" data-action="week-prev" aria-label="Semana anterior">${ic('left')}</button>
+        <div class="dn-mid"><b>${label}</b></div>
+        <button class="icon-btn" data-action="week-next" aria-label="Próxima semana" ${ui.weekOff >= 0 ? 'disabled' : ''}>${ic('right')}</button>
+      </div>
+      <section class="card">
+        <div class="card-h"><h2>Calorias por dia</h2></div>
+        ${C.weekBars(wk)}
+        <p class="tiny muted">Faixa = referência ± 150 kcal. Barra âmbar = mais de 10% acima. Hoje ainda está em andamento.</p>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Médias</h2><span class="small muted">${wk.base ? `${wk.base} dia(s) completo(s)` : 'sem dados'}</span></div>
+        <div class="kv">
+          ${stat('Calorias/dia', wk.kcal != null ? `~${n0(wk.kcal)}` : '—', `referência ~${n0(wk.ref)}`)}
+          ${stat('Proteína/dia', wk.p != null ? `${n0(wk.p)} g` : '—', `referência ~${S.ref().prot} g`)}
+          ${stat('Refeições/dia', wk.refeicoes != null ? U.num(wk.refeicoes, 1) : '—')}
+          ${stat('Jejum da noite', wk.noite != null ? U.fmtMs(wk.noite * E.H) : '—', 'média')}
+          ${stat('Perto da referência', wk.base ? `${wk.perto} de ${wk.base}` : '—', 'dias até 10% acima')}
+          ${stat('Dias registrados', `${wk.registrados} de 7`)}
+        </div>
+      </section>
+      ${wk.cortes.length ? `<section class="card">
+        <div class="card-h"><h2>Restrições na semana</h2></div>
+        <ul class="cortes-week">${wk.cortes.map((c) => `<li><span>${esc(c.nome)}</span><b class="${c.dias ? 'warn-t' : 'good-t'}">${c.dias ? `${c.dias} ${c.dias > 1 ? 'dias' : 'dia'}` : 'nenhum dia'}</b></li>`).join('')}</ul>
+        <p class="tiny muted">Conta em quantos dias aconteceu — não é sequência. Um dia ruim não apaga nada.</p>
+      </section>` : ''}
+      <button class="btn block" data-action="coach-quick" data-q="Como foi minha semana?">${ic('chat', 'sm')} Pedir a análise da semana ao coach</button>`;
+  }
+
+  function diarioPeso() {
+    const pr = S.state.profile;
+    const ws = S.weightsSorted();
+    const cur = S.currentWeight();
+    const kg = cur ? cur.kg : pr.pesoInicial;
+    const tr = S.trend();
+    const dias = S.trendDays();
+    const lost = pr.pesoInicial - kg;
+    // previsão só com 2+ semanas de pesagens, e no máximo a 1 kg/semana (o começo é muita água, não gordura)
+    const pace = tr == null ? 0 : Math.min(-tr, 1);
+    const eta = (alvo) => {
+      if (dias < 14 || pace < 0.05 || kg <= alvo) return null;
+      const weeks = (kg - alvo) / pace;
+      return weeks < 260 ? U.addDays(U.key(), Math.round(weeks * 7)) : null;
+    };
+    const ritmo = -tr > 1 ? 'a 1 kg/sem' : 'no ritmo atual';
+    const e1 = eta(pr.meta1);
+    const e2 = eta(pr.metaFinal);
+    const goalTxt = (alvo, e) => (kg <= alvo ? 'alcançada ✓' : e ? `${ritmo}: ~${U.dateLabel(e, { month: 'short', year: 'numeric' })}` : `faltam ${U.num(kg - alvo)} kg`);
+    return `<section class="card">
+        <div class="card-h"><h2>Peso</h2><button class="btn sm" data-action="weight-add">${ic('scale', 'sm')} Pesar</button></div>
+        ${ws.length > 1 ? C.weightChart() : '<p class="muted small">Registre o peso de vez em quando (mesmo horário, de manhã) para ver o gráfico.</p>'}
+        <div class="kv">
+          <div><span>Atual</span><b>${U.num(kg)} kg</b><small>IMC ${U.num(S.bmi(kg), 1)}</small></div>
+          <div><span>Desde o início</span><b>${lost >= 0 ? '−' : '+'}${U.num(Math.abs(lost))} kg</b><small>${U.dateLabel(pr.inicio)}</small></div>
+          <div><span>Tendência</span><b>${tr == null ? '—' : `${tr <= 0 ? '−' : '+'}${U.num(Math.abs(tr))} kg/sem`}</b><small>${tr == null ? 'precisa de 3 pesagens em 1 semana' : dias >= 21 ? 'últimas 4 semanas' : `em ${dias} dias · no começo é muita água`}</small></div>
+          <div><span>Meta 1 · ${U.num(pr.meta1)} kg</span><b class="small">${goalTxt(pr.meta1, e1)}</b></div>
+          <div><span>Meta final · ${U.num(pr.metaFinal)} kg</span><b class="small">${goalTxt(pr.metaFinal, e2)}</b></div>
+        </div>
+        <p class="tiny muted">O peso oscila 1–2 kg com água e sal (miojo, pizza e churrasco seguram líquido). Olhe a média, não o dia.</p>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Histórico</h2></div>
+        <ul class="wlist">${ws.slice().reverse().slice(0, 40).map((w) => `<li><span>${U.dateLabel(w.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span><b>${U.num(w.kg)} kg</b>${w.cintura ? `<small>cintura ${U.num(w.cintura)} cm</small>` : '<small></small>'}${w.inicial ? '<small class="muted">inicial</small>' : `<button class="icon-btn sm" data-action="weight-del" data-id="${w.id}" aria-label="Apagar pesagem">${ic('trash', 'sm')}</button>`}</li>`).join('')}</ul>
+      </section>`;
+  }
+
+  // ===========================================================================
+  // Guia
+  // ===========================================================================
+  function blocoHTML(b) {
+    const [tipo, v] = b;
+    if (tipo === 'p') return `<p>${U.inline(v)}</p>`;
+    if (tipo === 'nota') return `<p class="nota">${ic('info', 'sm')}<span>${U.inline(v)}</span></p>`;
+    if (tipo === 'ul') return `<ul>${v.map((x) => `<li>${U.inline(x)}</li>`).join('')}</ul>`;
+    if (tipo === 'ol') return `<ol>${v.map((x) => `<li>${U.inline(x)}</li>`).join('')}</ol>`;
+    if (tipo === 'tabela') {
+      const [h, ...rows] = v;
+      return `<div class="tbl-wrap"><table><thead><tr>${h.map((x) => `<th>${U.inline(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${U.inline(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    }
+    return '';
+  }
+
+  function viewGuia() {
+    const regras = D.REGRAS.map(([t, d], i) => `<li><span class="rn">${i + 1}</span><div><b>${esc(t)}</b><p class="small muted">${esc(d)}</p></div></li>`).join('');
+    const secs = D.GUIA.map((s) => {
+      const open = ui.guia === s.id;
+      const fontes = (s.fontes || []).map((id) => D.FONTES[id]).filter(Boolean);
+      return `<section class="acc ${open ? 'open' : ''}" id="g-${s.id}">
+        <button class="acc-h" data-action="guia-toggle" data-id="${s.id}" aria-expanded="${open}"><span class="acc-ic">${s.icone}</span><span class="acc-t">${esc(s.titulo)}</span>${ic(open ? 'up' : 'down', 'sm')}</button>
+        ${open ? `<div class="acc-b">${s.blocos.map(blocoHTML).join('')}${fontes.length ? `<div class="fontes"><span class="eyebrow">Fontes</span><ul>${fontes.map((f) => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.nome)}</a></li>`).join('')}</ul></div>` : ''}</div>` : ''}
+      </section>`;
+    }).join('');
+    return `<div class="stack">
+      ${topbar('Guia', 'Como o app decide, e por quê')}
+      <section class="card"><div class="card-h"><h2>As 6 regras</h2></div><ol class="regras">${regras}</ol></section>
+      <div class="accs">${secs}</div>
+      <p class="disclaimer">Baseado em estudos e no Guia Alimentar para a População Brasileira. Informação geral: não substitui consulta com médico ou nutricionista.</p>
+    </div>`;
+  }
+
+  // ===========================================================================
+  // Coach
   // ===========================================================================
   function chatHTML() {
     const st = S.state;
-    let h = '';
     if (!st.chat.length && !ui.chatBusy) {
-      h += `<div class="card flat small"><b>Coach com IA (Gemini).</b> Ele enxerga seu plano, o que você contou hoje, os últimos 7 dias e seus pesos. Pergunte, peça troca de refeição, desabafe uma fissura ou peça a análise do dia. Toque no 🎙️ para falar em vez de digitar.<br><span class="muted">Não substitui médico ou nutricionista.</span></div>`;
+      return `<div class="chat-empty">${ic('chat')}<p><b>Pergunte o que quiser.</b><br><span class="muted small">O coach vê o que você registrou, o seu plano de agora e a sua semana.</span></p></div>`;
     }
-    for (const m of st.chat) {
-      if (m.role === 'user') h += `<div class="bubble user">${esc(m.text).replace(/\n/g, '<br>')}</div>`;
-      else if (m.role === 'model') h += `<div class="bubble model">${U.md(m.text)}<button class="bubble-say" data-action="speak" data-ts="${m.ts}" aria-label="Ouvir resposta">🔊</button></div>`;
-    }
-    if (ui.chatBusy) h += `<div class="bubble model typing"><span></span><span></span><span></span></div>${ui.chatStatus ? `<div class="tiny muted chat-status">${esc(ui.chatStatus)}</div>` : ''}`;
-    if (ui.chatError) {
-      h += `<div class="bubble err small">⚠️ ${esc(ui.chatError)}
-        ${ui.chatDetail ? `<details class="tiny"><summary>Detalhes técnicos</summary><pre>${esc(ui.chatDetail)}</pre></details>` : ''}
-        <div class="row wrap" style="margin-top:8px">
-          ${st.chat.length && st.chat[st.chat.length - 1].role === 'user' ? '<button class="btn sm" data-action="coach-retry">↻ Tentar de novo</button>' : ''}
-          <button class="btn sm ghost" data-action="diagnose">Diagnóstico</button>
-        </div></div>`;
-    }
-    return h;
+    const msgs = st.chat
+      .map((m) => (m.role === 'user' ? `<div class="msg me"><div class="bubble">${esc(m.text)}</div></div>` : `<div class="msg ai"><div class="bubble md">${U.md(m.text)}</div></div>`))
+      .join('');
+    const busy = ui.chatBusy ? `<div class="msg ai"><div class="bubble typing"><span></span><span></span><span></span>${ui.chatStatus ? `<small>${esc(ui.chatStatus)}</small>` : ''}</div></div>` : '';
+    const err = ui.chatError
+      ? `<div class="msg ai"><div class="bubble err">${ic('alert', 'sm')} ${esc(ui.chatError)}
+          <div class="row"><button class="btn sm" data-action="coach-retry">Tentar de novo</button>${ui.chatDetail ? '<button class="btn sm ghost" data-action="diagnose">Diagnóstico</button>' : ''}</div></div></div>`
+      : '';
+    return msgs + busy + err;
+  }
+  function renderChat() {
+    const el = $('#chat');
+    if (!el) return;
+    el.innerHTML = chatHTML();
+    el.scrollTop = el.scrollHeight;
+    const send = $('.composer [type=submit]');
+    if (send) send.disabled = ui.chatBusy;
   }
 
   function viewCoach() {
     const set = S.state.settings;
     return `<div class="stack coach">
-      <div class="top"><div><div class="eyebrow">Gemini · ${esc(ui.lastModel || (set.model === 'auto' ? 'modelo automático' : set.model))}</div><h1>Coach</h1></div>
-        <div class="top-r">${S.state.chat.length ? '<button class="btn sm ghost" data-action="coach-clear">Limpar</button>' : ''}${GEAR}</div></div>
-      ${
-        set.apiKey
-          ? ''
-          : `<div class="card"><b>Falta a chave do Gemini.</b><p class="small muted" style="margin:6px 0 10px">Crie uma em aistudio.google.com/apikey e cole em Ajustes. Ela fica só neste aparelho.</p><button class="btn primary" data-action="go" data-tab="ajustes">Abrir Ajustes</button></div>`
-      }
+      ${topbar('Coach', `Gemini · ${esc(ui.lastModel || (set.model === 'auto' ? 'modelo automático' : set.model))}`, S.state.chat.length ? '<button class="btn sm ghost" data-action="coach-clear">Limpar</button>' : '')}
+      ${set.apiKey ? '' : `<section class="card warn"><b>Falta a chave do Gemini.</b><p class="small muted">Crie uma grátis em aistudio.google.com/apikey e cole em Ajustes. Ela fica só neste aparelho.</p><button class="btn primary" data-action="go" data-tab="ajustes">Abrir Ajustes</button></section>`}
       <div class="chat" id="chat">${chatHTML()}</div>
-      <div class="quick">${P.QUICK_PROMPTS.map((q, i) => `<button class="chip" data-action="coach-quick" data-i="${i}">${esc(q.length > 38 ? q.slice(0, 36) + '…' : q)}</button>`).join('')}</div>
+      <div class="quick">${D.QUICK_PROMPTS.map((q) => `<button class="chip" data-action="coach-quick" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
       <form class="composer" data-form="coach">
-        <button class="btn micbtn" type="button" data-action="voz-coach" aria-label="Falar com o coach">${ICON_MIC}</button>
-        <textarea id="coach-input" rows="1" placeholder="Pergunte ou desabafe…" aria-label="Mensagem para o coach"></textarea>
-        <button class="btn primary" type="submit" ${ui.chatBusy ? 'disabled' : ''}>Enviar</button>
+        <button class="icon-btn mic" type="button" data-action="coach-voice" aria-label="Falar com o coach">${ic('mic')}</button>
+        <textarea id="coach-input" rows="1" maxlength="1500" placeholder="Pergunte ou desabafe…" aria-label="Mensagem para o coach"></textarea>
+        <button class="icon-btn send" type="submit" aria-label="Enviar" ${ui.chatBusy ? 'disabled' : ''}>${ic('send')}</button>
       </form>
     </div>`;
   }
 
-  function renderChat(quiet) {
-    const el = $('#chat');
-    if (!el || ui.tab !== 'coach') return;
-    el.innerHTML = chatHTML();
-    const btn = $('.composer .btn.primary');
-    if (btn) btn.disabled = ui.chatBusy;
-    if (!quiet) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-  }
-
-  /** Envia ao coach. `retry` refaz o último pedido sem duplicar a mensagem. */
   async function sendToCoach(text, opts = {}) {
     if (ui.chatBusy) return;
     const st = S.state;
@@ -668,7 +602,7 @@
       const last = st.chat[st.chat.length - 1];
       if (!last || last.role !== 'user') return;
     } else {
-      text = (text || '').trim();
+      text = String(text || '').trim();
       if (!text) return;
     }
     if (!st.settings.apiKey) {
@@ -691,7 +625,8 @@
       const out = await G.ask(st.chat, {
         onStatus: (t) => {
           ui.chatStatus = t;
-          renderChat(true);
+          const s = $('.typing small');
+          if (s) s.textContent = t;
         },
       });
       st.chat.push({ role: 'model', text: out.text, ts: Date.now(), model: out.model });
@@ -708,445 +643,580 @@
   }
 
   // ===========================================================================
-  // Tela: AJUSTES
+  // Ajustes
   // ===========================================================================
-  function field(label, path, o = {}) {
-    const type = o.type || 'number';
-    const dt = type === 'number' ? 'num' : 'text';
-    // número como texto + teclado decimal: aceita "1,2" e "1.2" em qualquer idioma do aparelho
-    const v = type === 'number' ? String(getPath(path)).replace('.', ',') : getPath(path);
-    if (type === 'textarea') {
-      return `<label class="field"><span>${label}</span>
-        <textarea data-bind="${path}" data-type="text" maxlength="${o.max || 300}" placeholder="${esc(o.placeholder || '')}">${esc(getPath(path))}</textarea>
-        ${o.hint ? `<small>${o.hint}</small>` : ''}</label>`;
-    }
-    return `<label class="field"><span>${label}</span>
-      <input data-bind="${path}" data-type="${dt}" type="${type === 'number' ? 'text' : type}" value="${esc(v)}" ${type === 'number' ? 'inputmode="decimal" autocomplete="off"' : ''}
-        ${o.min != null ? `data-min="${o.min}"` : ''} ${o.max != null ? `data-max="${o.max}"` : ''}>
-      ${o.hint ? `<small>${o.hint}</small>` : ''}</label>`;
+  const field = (label, input, hint = '') => `<label class="field"><span>${label}</span>${input}${hint ? `<small>${hint}</small>` : ''}</label>`;
+  const getPath = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), S.state);
+  function setPath(path, val) {
+    const ks = path.split('.');
+    const last = ks.pop();
+    ks.reduce((o, k) => o[k], S.state)[last] = val;
   }
-  const toggle = (label, path, hint) => `<label class="toggle"><span>${label}${hint ? `<br><small class="muted">${hint}</small>` : ''}</span>
-      <input type="checkbox" data-bind="${path}" data-type="bool" ${getPath(path) ? 'checked' : ''}></label>`;
+  const bindVal = (path) => {
+    const v = getPath(path);
+    return v == null ? '' : esc(String(v));
+  };
+  const num = (path, attrs = '') => `<input type="text" inputmode="decimal" data-bind="${path}" data-type="num" value="${esc(String(getPath(path) ?? '').replace('.', ','))}" ${attrs}>`;
+  const sw = (path, label, hint = '') =>
+    `<label class="switch-row"><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span><span class="switch"><input type="checkbox" data-bind="${path}" data-type="bool" ${getPath(path) ? 'checked' : ''}><i></i></span></label>`;
+
+  const ATIVIDADE = [
+    [1.2, 'Sedentário', 'trabalho sentado, pouco movimento'],
+    [1.375, 'Leve', 'caminha um pouco ou treina 1–3×/semana'],
+    [1.55, 'Moderado', 'exercício 3–5×/semana'],
+    [1.725, 'Intenso', 'exercício pesado quase todo dia'],
+  ];
 
   function viewAjustes() {
-    const set = S.state.settings;
+    const st = S.state;
+    const set = st.settings;
+    const pr = st.profile;
+    const r = S.ref();
     const notifSupported = 'Notification' in window;
-    const notifState = notifSupported ? Notification.permission : 'unsupported';
-    return `<div class="stack">
-      <div class="top"><div><div class="eyebrow">Configurações</div><h1>Ajustes</h1></div><button class="btn sm ghost" data-action="go" data-tab="hoje">‹ Voltar</button></div>
+    const perm = notifSupported ? Notification.permission : 'unsupported';
+    const old = S.oldBackup();
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    return `<div class="stack settings">
+      ${topbar('Ajustes', 'Tudo fica só neste aparelho')}
 
-      <section class="card"><h2>Instalar no celular</h2>
-        <p class="small muted" style="margin:6px 0 10px">Android (Chrome): menu ⋮ → <i>Instalar app</i>. iPhone (Safari): Compartilhar → <i>Adicionar à Tela de Início</i>.</p>
-        ${ui.installEvt ? '<button class="btn primary block" data-action="install">📲 Instalar agora</button>' : ''}
+      <section class="card"><div class="card-h"><h2>Você</h2></div>
+        <div class="fields">
+          ${field('Nome', `<input type="text" data-bind="profile.nome" value="${bindVal('profile.nome')}" maxlength="40" autocomplete="given-name">`)}
+          <div class="grid2">
+            ${field('Sexo', `<select data-bind="profile.sexo"><option value="M" ${pr.sexo !== 'F' ? 'selected' : ''}>Masculino</option><option value="F" ${pr.sexo === 'F' ? 'selected' : ''}>Feminino</option></select>`, 'para estimar o gasto')}
+            ${field('Idade', num('profile.idade'))}
+            ${field('Altura (cm)', num('profile.altura'))}
+            ${field('Peso inicial (kg)', num('profile.pesoInicial'))}
+            ${field('Início', `<input type="date" data-bind="profile.inicio" value="${bindVal('profile.inicio')}">`)}
+            ${field('Meta 1 (kg)', num('profile.meta1'))}
+            ${field('Meta final (kg)', num('profile.metaFinal'))}
+          </div>
+        </div>
       </section>
 
-      <section class="card"><h2>Aparência</h2>
-        <div class="themes" style="margin-top:12px">${THEMES.map(
-          ([id, nome, bg, card, acc]) => `<button class="theme-btn" data-action="theme" data-t="${id}" aria-pressed="${(set.tema || 'auto') === id}">
-            <div class="sw" style="background:${bg}"><i style="background:${card}"></i><b style="background:${acc}"></b></div>${nome}</button>`
-        ).join('')}</div></section>
-
-      <section class="card"><h2>Perfil e metas</h2><div class="fields" style="margin-top:12px">
-        ${field('Nome (opcional)', 'profile.nome', { type: 'text' })}
-        <div class="grid2">${field('Idade', 'profile.idade', { min: 14, max: 100 })}${field('Altura (cm)', 'profile.altura', { min: 120, max: 230 })}</div>
-        <div class="grid2">${field('Peso inicial (kg)', 'profile.pesoInicial', { min: 40, max: 400 })}${field('Início do plano', 'profile.inicio', { type: 'date' })}</div>
-        <div class="grid2">${field('Meta fase 1 (kg)', 'profile.meta1', { min: 40, max: 400 })}${field('Meta final (kg)', 'profile.metaFinal', { min: 40, max: 400 })}</div>
-        ${field('Ritmo planejado (kg/semana)', 'profile.ritmo', { min: 0.2, max: 2, hint: 'Entre 0,7 e 1,5 é o realista. Só afeta a linha tracejada e as previsões.' })}
-      </div></section>
-
-      <section class="card"><h2>Metas do dia</h2><div class="fields" style="margin-top:12px">
-        <div class="grid2">${field('Calorias (kcal)', 'settings.kcal', { min: 1200, max: 4000 })}${field('Proteína (g)', 'settings.proteina', { min: 50, max: 300 })}</div>
-        <div class="grid2">${field('Carboidrato máx. (g)', 'settings.carbo', { min: 20, max: 400 })}${field('Água (ml)', 'settings.agua', { min: 1000, max: 5000 })}</div>
-        <div class="grid2">${field('Caminhada (min)', 'settings.caminhada', { min: 5, max: 180 })}${field('Refri zero (latas)', 'settings.refriMax', { min: 0, max: 10 })}</div>
-        ${field('Cozinha fecha às', 'settings.cozinhaFecha', { type: 'time' })}
-        ${toggle('Modo low-carb estrito', 'settings.lowcarb', 'Sugere só opções sem tapioca, cuscuz, pão ou arroz (~90 g de carboidrato/dia).')}
-        <p class="tiny muted">Abaixo de 1.500 kcal não é recomendado sem acompanhamento médico.</p>
-      </div></section>
-
-      <section class="card"><h2>Horários das refeições</h2>
-        <div class="times" style="margin-top:12px">${P.MEALS.map((m) => field(`${m.icone} ${esc(m.nome)}`, `settings.horarios.${m.id}`, { type: 'time' })).join('')}</div></section>
-
-      <section class="card"><h2>Coach (Gemini)</h2><div class="fields" style="margin-top:12px">
-        <label class="field"><span>Chave da API</span>
-          <input data-bind="settings.apiKey" data-type="text" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(set.apiKey)}" placeholder="AIza…">
-          <small>Gere em aistudio.google.com/apikey. Fica só no armazenamento deste aparelho e vai direto ao Google. Nunca é incluída no backup.</small></label>
-        <label class="field"><span>Modelo</span>
-          <input data-bind="settings.model" data-type="text" list="models" value="${esc(set.model)}" autocapitalize="off" spellcheck="false">
-          <datalist id="models">${P.MODELS.map((m) => `<option value="${m}">`).join('')}</datalist>
-          <small>Deixe <b>auto</b>: o app pergunta ao Google quais modelos a sua chave enxerga e usa o melhor, trocando sozinho se um falhar.</small></label>
-        ${field('Sobre você, para o coach (opcional)', 'settings.sobreMim', { type: 'textarea', placeholder: 'Ex.: sensível a cafeína; já tentei planos flexíveis e prefiro firmeza.', hint: 'Fica só neste aparelho e vai ao Gemini quando você usa o coach.' })}
-        <div class="grid2"><button class="btn" data-action="test-gemini">Testar conexão</button><button class="btn" data-action="diagnose">Diagnóstico</button></div>
-        <p class="tiny muted">Ao usar o coach ou o registro por voz, seu plano, registros dos últimos 7 dias, pesos, o texto acima e o <b>áudio</b> que você gravar são enviados ao Gemini (sem nome). O áudio não fica salvo no app. Para limitar abusos caso a chave vaze, restrinja-a no Google AI Studio.</p>
-      </div></section>
-
-      <section class="card"><h2>Voz</h2>
-        <div style="margin-top:10px">${toggle('Ler respostas em voz alta', 'settings.falar', 'O coach e as confirmações do registro por voz são faladas (voz do aparelho, funciona offline).')}</div>
-        <div class="row wrap" style="margin-top:10px"><button class="btn sm" data-action="speak-test">🔊 Testar voz</button></div>
-        <p class="tiny muted" style="margin-top:8px">Microfone: ${window.Voice && window.Voice.supported() ? 'disponível neste navegador.' : 'indisponível aqui (precisa de HTTPS e permissão); use o campo de texto do registro.'}</p>
+      <section class="card"><div class="card-h"><h2>Janela de comer</h2></div>
+        <div class="grid2">
+          ${field('Começo a comer', `<input type="time" data-bind="settings.abre" value="${bindVal('settings.abre')}">`)}
+          ${field('A cozinha fecha', `<input type="time" data-bind="settings.fecha" value="${bindVal('settings.fecha')}">`)}
+        </div>
+        <p class="small muted">Depois que a cozinha fecha, vem o jejum da noite: de 12 a 16 h desde a última refeição, nunca mais que isso.</p>
       </section>
 
-      <section class="card"><h2>Lembretes</h2>
-        <p class="small muted" style="margin:6px 0 10px">A forma mais confiável: baixe o arquivo de lembretes e abra no seu calendário (alarmes diários de refeições, água, caminhada e cozinha fechada).</p>
-        <button class="btn block" data-action="ics">📅 Baixar lembretes (.ics)</button>
-        <div style="margin-top:12px">${toggle('Avisos dentro do app', 'settings.notif', notifSupported ? `Só tocam com o app aberto ou recém-aberto (permissão: ${notifState}).` : 'Este navegador não suporta notificações.')}</div>
-        ${set.notif ? '<button class="btn sm" style="margin-top:8px" data-action="test-notif">Testar aviso</button>' : ''}
+      <section class="card"><div class="card-h"><h2>Calorias de referência</h2></div>
+        <p class="small">Gasto estimado: <b>~${n0(r.tdee)} kcal/dia</b> · referência para emagrecer: <b>~${n0(r.ref)} kcal/dia</b>${set.kcalRef > 0 ? ' (manual)' : ''}.</p>
+        <div class="fields">
+          ${field('Seu dia a dia', `<select data-bind="settings.atividade" data-type="num">${ATIVIDADE.map(([v, l, d]) => `<option value="${v}" ${Number(set.atividade) === v ? 'selected' : ''}>${l} — ${d}</option>`).join('')}</select>`)}
+          ${field('Referência manual (kcal)', `<input type="text" inputmode="numeric" data-bind="settings.kcalRef" data-type="num" value="${set.kcalRef > 0 ? set.kcalRef : ''}" placeholder="automática (~${n0(r.auto)})">`, 'Deixe vazio para o app calcular. Serve de referência, não de meta rígida.')}
+        </div>
+        <p class="tiny muted">Cálculo: Mifflin-St Jeor × atividade, menos ~600 kcal, com piso de ${pr.sexo === 'F' ? '1.300' : '1.500'} kcal. Proteína de referência: ~${r.prot} g/dia (1,3 g por kg do peso-meta).</p>
       </section>
 
-      <section class="card"><h2>Seus dados</h2>
-        <p class="small muted" style="margin:6px 0 10px">Tudo fica neste aparelho. Faça backup de vez em quando — se limpar os dados do navegador, o histórico some.</p>
-        <div class="grid2"><button class="btn" data-action="export">⬇️ Exportar</button><button class="btn" data-action="import">⬆️ Importar</button></div>
+      <section class="card"><div class="card-h"><h2>O que você quer cortar</h2></div>
+        <p class="small muted">O app avisa quando uma refeição fura uma restrição e conta em quantos dias da semana aconteceu (sem sequência).</p>
+        <div class="chips pick">${D.CORTES.map((c) => `<button class="cpick ${set.cortes.includes(c.id) ? 'on' : ''}" data-action="corte-toggle" data-id="${c.id}" aria-pressed="${set.cortes.includes(c.id)}"><b>${esc(c.nome)}</b><small>${esc(c.ex)}</small></button>`).join('')}</div>
+        ${field('Outra coisa (escreva)', `<input type="text" data-bind="settings.cortesOutros" value="${bindVal('settings.cortesOutros')}" maxlength="60" placeholder="ex.: açaí, pão de queijo">`, 'A IA vai considerar isso ao analisar suas refeições.')}
+      </section>
+
+      <section class="card"><div class="card-h"><h2>Preferências</h2></div>
+        ${sw('settings.evitarCafeina', 'Evito cafeína', 'o app não sugere café, mate nem chá verde')}
+        ${sw('settings.refriZero', 'Refri zero liberado no jejum', 'como ponte, não como hábito')}
+        ${sw('settings.falar', 'Ler as respostas em voz alta')}
+      </section>
+
+      <section class="card"><div class="card-h"><h2>IA (Gemini)</h2></div>
+        <p class="small muted">A IA entende o que você falou, escreveu ou fotografou e estima as calorias. Crie uma chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica só neste aparelho e nunca vai para o backup.</p>
+        <div class="fields">
+          ${field('Chave da API', `<div class="row"><input type="password" id="api-key" data-bind="settings.apiKey" value="${bindVal('settings.apiKey')}" autocomplete="off" spellcheck="false" placeholder="AIza…"><button class="btn sm ghost" type="button" data-action="key-show">Ver</button></div>`)}
+          ${field('Modelo', `<select data-bind="settings.model">${D.MODELS.map((m) => `<option value="${m}" ${set.model === m ? 'selected' : ''}>${m === 'auto' ? 'Automático (recomendado)' : m}</option>`).join('')}</select>`)}
+          ${field('Sobre você (opcional)', `<textarea data-bind="settings.sobreMim" rows="3" maxlength="300" placeholder="ex.: trabalho em turnos, não gosto de peixe, tenho refluxo">${bindVal('settings.sobreMim')}</textarea>`, 'Vai junto para a IA, para as sugestões combinarem com a sua rotina.')}
+        </div>
+        <div class="row wrap"><button class="btn" data-action="test-gemini">Testar conexão</button><button class="btn ghost" data-action="diagnose">Diagnóstico</button></div>
+      </section>
+
+      <section class="card"><div class="card-h"><h2>Avisos</h2></div>
+        ${notifSupported ? sw('settings.notif', 'Avisar quando o jejum acabar', perm === 'denied' ? 'bloqueado no navegador: libere nas permissões do site' : 'funciona com o app aberto ou em segundo plano') : '<p class="small muted">Este navegador não tem notificações.</p>'}
+        ${notifSupported && set.notif && perm === 'granted' ? '<button class="btn sm ghost" data-action="test-notif">Testar aviso</button>' : ''}
+        <p class="tiny muted">Para ter certeza do alarme com o app fechado, use “Lembrete no calendário” no plano.</p>
+      </section>
+
+      <section class="card"><div class="card-h"><h2>Aparência</h2></div>
+        <div class="seg">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([id, l]) => `<button data-action="theme" data-t="${id}" aria-selected="${set.tema === id}">${l}</button>`).join('')}</div>
+      </section>
+
+      ${standalone ? '' : `<section class="card"><div class="card-h"><h2>Instalar</h2></div>
+        ${ui.installEvt ? '<button class="btn primary" data-action="install">Instalar o app</button>' : isIOS ? '<p class="small muted">No iPhone: toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p>' : '<p class="small muted">No menu do navegador, escolha “Instalar app” ou “Adicionar à tela inicial”.</p>'}
+      </section>`}
+
+      <section class="card"><div class="card-h"><h2>Dados</h2></div>
+        <div class="row wrap">
+          <button class="btn" data-action="export">Exportar backup</button>
+          <button class="btn" data-action="import">Importar backup</button>
+          ${old ? '<button class="btn ghost" data-action="export-old">Backup da versão antiga</button>' : ''}
+        </div>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
-        <button class="btn danger block" style="margin-top:10px" data-action="reset">Apagar tudo</button>
+        <p class="tiny muted">O backup não leva a chave da API nem a conversa com o coach.</p>
+        <button class="btn danger ghost" data-action="reset">Apagar tudo deste aparelho</button>
       </section>
+
+      <p class="disclaimer">E agora? · versão 3. Estimativas aproximadas; não substitui médico ou nutricionista. Se você usa insulina ou remédio para diabetes, está grávida ou já teve transtorno alimentar, fale com o médico antes de fazer jejum.</p>
     </div>`;
   }
 
   // ===========================================================================
-  // Render / navegação
+  // Render e navegação
   // ===========================================================================
-  const VIEWS = { hoje: viewHoje, progresso: viewProgresso, plano: viewPlano, coach: viewCoach, ajustes: viewAjustes };
-
-  /**
-   * Anima anéis, barras, a água e os números do valor anterior até o novo (o HTML já nasce com o valor final,
-   * então sem JavaScript ou com "reduzir movimento" tudo aparece certo, só sem animação).
-   */
-  function runFx() {
-    const calm = reduceMotion();
-    const setFx = (el, prop, val) => {
-      if (prop === 'dash') el.style.strokeDashoffset = val;
-      else el.style[prop] = val;
-    };
-    document.querySelectorAll('#view [data-fx]').forEach((el) => {
-      const key = el.dataset.fx;
-      const to = el.dataset.to;
-      const from = key in ui.fx ? ui.fx[key] : el.dataset.from;
-      ui.fx[key] = to;
-      if (calm || from == null || from === to) return;
-      setFx(el, el.dataset.prop, from);
-      void el.getBoundingClientRect(); // fixa o ponto de partida antes de animar
-      requestAnimationFrame(() => setFx(el, el.dataset.prop, to));
-    });
-    document.querySelectorAll('#view [data-count]').forEach((el) => {
-      const id = 'n:' + el.dataset.cid;
-      const to = Number(el.dataset.count);
-      const from = id in ui.fx ? ui.fx[id] : 0;
-      ui.fx[id] = to;
-      if (calm || from === to) return;
-      const t0 = performance.now();
-      const step = (t) => {
-        const p = Math.min(1, (t - t0) / 650);
-        el.textContent = U.num(from + (to - from) * (1 - Math.pow(1 - p, 3)), 0);
-        if (p < 1 && el.isConnected) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-  }
+  const VIEWS = { agora: viewAgora, diario: viewDiario, guia: viewGuia, coach: viewCoach, ajustes: viewAjustes };
 
   function render() {
     const view = $('#view');
     view.innerHTML = VIEWS[ui.tab]();
-    view.classList.toggle('enter', ui.enter && !reduceMotion());
-    ui.enter = false;
-    document.querySelectorAll('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
-    runFx();
-    if (ui.tab === 'coach') window.scrollTo(0, document.body.scrollHeight);
-  }
-
-  function go(tab) {
-    if (!TABS.includes(tab)) tab = 'hoje';
-    ui.tab = tab;
-    ui.enter = true;
-    ui.fx = {};
-    try {
-      history.replaceState(null, '', '#/' + tab);
-    } catch (e) {
-      /* file:// ou sandbox */
+    $$('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
+    document.body.dataset.tab = ui.tab;
+    if (ui.tab === 'coach') {
+      const el = $('#chat');
+      if (el) el.scrollTop = el.scrollHeight;
     }
-    closeModal();
+  }
+
+  function go(tab, opts = {}) {
+    if (!TABS.includes(tab)) tab = 'agora';
+    const changed = tab !== ui.tab;
+    ui.tab = tab;
+    if (location.hash !== `#/${tab}`) history.replaceState(null, '', `#/${tab}`);
     render();
-    if (tab !== 'coach') window.scrollTo(0, 0);
+    if (changed && !opts.keepScroll) window.scrollTo({ top: 0 });
+  }
+
+  function persist(rerender = true) {
+    S.save();
+    if (rerender) render();
+  }
+
+  /** Depois de registrar: volta para "Agora", destaca o plano e oferece desfazer. */
+  function afterLog(rec, msg, speakText) {
+    closeSheet(true);
+    ui.flash = true;
+    ui.open.why = false;
+    go('agora');
+    buzz(20);
+    const plan = $('#plan');
+    if (plan && !reduceMotion()) plan.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      ui.flash = false;
+      const p = $('#plan');
+      if (p) p.classList.remove('flash');
+    }, 2200);
+    toast(msg, {
+      label: 'Desfazer',
+      fn: () => {
+        S.undo(rec);
+        render();
+        toast('Desfeito.');
+      },
+    });
+    if (S.state.settings.falar && speakText && window.Voice) window.Voice.speak(speakText);
+    checkNotify();
   }
 
   // ===========================================================================
-  // Modais
+  // Folhas: fome, o que comer, peso, diagnóstico
   // ===========================================================================
-  function openPick(id) {
-    const m = mealById(id);
-    const cur = S.optIndex(ui.date, m);
-    openModal(`<h2>${m.icone} ${esc(m.nome)}</h2><p class="muted small">Escolha a opção. Calorias e proteína ficam próximas.</p>
-      ${m.opcoes
-        .map((o, i) => `<button class="opt-pick ${i === cur ? 'sel' : ''}" data-action="select-opt" data-id="${id}" data-i="${i}"><b>${esc(o.nome)}</b><span class="muted small">${macroLine(P.optTotals(o))}</span></button>`)
-        .join('')}
-      <button class="btn block ghost" style="margin-top:12px" data-action="close-modal">Fechar</button>`);
+  function openHunger() {
+    const st = S.status();
+    const h = E.hungerHelp(st, S.cfg(), st.now, teaNow(st));
+    openSheet(`${sheetHead(esc(h.titulo), esc(h.texto))}
+      <ol class="steps">${h.passos.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>
+      <div class="col">
+        ${h.antecipar ? `<button class="btn primary" data-action="log-open">${ic('fork', 'sm')} Vou comer agora: registrar</button>` : `<button class="btn" data-action="log-open">${ic('plus', 'sm')} Comi algo: registrar</button>`}
+        <button class="btn ghost" data-action="close-sheet">Passou. Valeu!</button>
+      </div>
+      <button class="link small" data-action="go-guia" data-id="fome">Fome ou vontade? Ver no Guia</button>`);
   }
 
-  function openFissura() {
-    openModal(`<h2>Fissura? Respira.</h2><p class="muted small">Ela costuma passar em menos de 10 minutos. Você não precisa vencer para sempre, só agora.</p>
-      <div class="timer" id="ftimer">10:00</div>
-      <button class="btn primary block" id="fstart" data-action="fissura-start">Começar contagem de 10 min</button>
-      <ol class="rules small" style="margin-top:16px">${P.PROTOCOLO.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-      <div class="grid2" style="margin-top:16px"><button class="btn primary" data-action="fissura-win">✓ Venci</button><button class="btn danger" data-action="fissura-lose">Cedi</button></div>
-      ${S.state.settings.apiKey ? '<button class="btn block ghost" style="margin-top:8px" data-action="fissura-coach">🤖 Falar com o coach</button>' : ''}
-      <button class="btn block ghost" style="margin-top:4px" data-action="close-modal">Fechar</button>`);
-  }
-
-  function openExtras() {
-    openModal(`<h2>Comi fora do plano</h2>
-      <p class="muted small">Registrar é parte do plano: o app só ajuda se tiver a verdade. Estime sem culpa — e na próxima refeição, volte ao normal (sem pular nem compensar).</p>
-      ${P.EXTRAS_PRESETS.map(([l, k], i) => `<button class="opt-pick" data-action="extra-add" data-i="${i}"><b>${esc(l)}</b><span class="muted small">~${k} kcal</span></button>`).join('')}
-      <form data-form="extra" class="fields" style="margin-top:14px">
-        <label class="field"><span>Outro (descrição, opcional)</span><input name="label" type="text" maxlength="40"></label>
-        <label class="field"><span>Calorias estimadas</span><input name="kcal" type="number" inputmode="numeric" min="10" max="5000" required></label>
-        <button class="btn primary block" type="submit">Registrar</button>
-      </form>
-      <button class="btn block ghost" style="margin-top:8px" data-action="close-modal">Cancelar</button>`);
-  }
-
-  function openOnboarding() {
-    const p = S.state.profile;
-    ui.lock = true;
-    openModal(`<h2>Primeiros passos</h2>
-      <p class="muted small">Esses dados ficam <b>só neste aparelho</b> (não vão para o código nem para o site). Dá para mudar depois em Ajustes.</p>
-      <form data-form="onboarding" class="fields" style="margin-top:12px">
-        <label class="field"><span>Nome (opcional)</span><input name="nome" type="text" maxlength="30" autocomplete="off"></label>
-        <div class="grid2">
-          <label class="field"><span>Idade</span><input name="idade" type="text" inputmode="numeric" required placeholder="${p.idade}"></label>
-          <label class="field"><span>Altura (cm)</span><input name="altura" type="text" inputmode="numeric" required placeholder="${p.altura}"></label>
-        </div>
-        <div class="grid2">
-          <label class="field"><span>Peso atual (kg)</span><input name="kg" type="text" inputmode="decimal" required placeholder="${p.pesoInicial}"></label>
-          <label class="field"><span>Início do plano</span><input name="inicio" type="date" value="${U.key()}" required></label>
-        </div>
-        <div class="grid2">
-          <label class="field"><span>Meta fase 1 (kg)</span><input name="meta1" type="text" inputmode="decimal" required></label>
-          <label class="field"><span>Meta final (kg)</span><input name="metaFinal" type="text" inputmode="decimal" required></label>
-        </div>
-        <small class="muted">Sugestão: fase 1 = perder ~10% do peso (preenchida sozinha ao digitar o peso).</small>
-        <button class="btn primary block" type="submit">Começar</button>
-      </form>`);
+  function openWhatEat() {
+    const st = S.status();
+    const e = st.last;
+    const p = st.plan;
+    const fresh = e && p && st.now - e.t < 14 * E.H;
+    const sug = fresh ? (e.ia && e.ia.proxima && e.ia.proxima.o_que ? e.ia.proxima : E.nextMeal(e, p)) : E.nextMeal({ t: st.now, tags: [] }, { overnight: true });
+    const size = fresh ? E.nextSize(p) : { txt: 'normal' };
+    openSheet(`${sheetHead('O que comer agora', `Tamanho: ${esc(size.txt)}`)}
+      <div class="sug"><b>${esc(sug.o_que)}</b>
+        ${sug.alternativas && sug.alternativas.length ? `<p class="small">Ou: ${esc(sug.alternativas.join(' · '))}</p>` : ''}
+        ${sug.evitar ? `<p class="small warn-t">Evite: ${esc(sug.evitar)}</p>` : ''}</div>
+      <ol class="steps"><li>Comece pela salada ou pelos legumes.</li><li>Depois a proteína.</li><li>Carboidrato por último, se ainda tiver fome.</li><li>Coma sentado, sem tela, e pare no “satisfeito”, não no “cheio”.</li></ol>
+      <div class="col"><button class="btn primary" data-action="log-open">${ic('plus', 'sm')} Comi: registrar</button>
+      ${S.state.settings.apiKey ? '<button class="btn ghost" data-action="coach-quick" data-q="O que eu faço agora?">Perguntar ao coach</button>' : ''}</div>`);
   }
 
   function openWeight() {
     const cur = S.currentWeight();
-    openModal(`<h2>Registrar peso</h2><p class="muted small">Ao acordar, após o banheiro, sem roupa pesada — sempre nas mesmas condições.</p>
-      <form data-form="weight" class="fields" style="margin-top:12px">
-        <label class="field"><span>Peso (kg)</span><input name="kg" type="text" inputmode="decimal" placeholder="${U.num(cur.kg)}" required autofocus></label>
-        <label class="field"><span>Cintura (cm, opcional)</span><input name="cintura" type="text" inputmode="decimal"></label>
-        <label class="field"><span>Data</span><input name="date" type="date" value="${U.key()}" max="${U.key()}" required></label>
+    openSheet(`${sheetHead('Registrar peso', 'De manhã, depois do banheiro e antes de comer, é o mais comparável.')}
+      <form data-form="weight" class="fields">
+        <div class="grid2">
+          ${field('Peso (kg)', `<input name="kg" type="text" inputmode="decimal" required autofocus placeholder="${cur ? esc(String(cur.kg).replace('.', ',')) : ''}">`)}
+          ${field('Cintura (cm)', '<input name="cintura" type="text" inputmode="decimal" placeholder="opcional">')}
+        </div>
+        ${field('Dia', `<input name="date" type="date" value="${U.key()}" max="${U.key()}">`)}
         <button class="btn primary block" type="submit">Salvar</button>
-      </form>
-      <button class="btn block ghost" style="margin-top:8px" data-action="close-modal">Cancelar</button>`);
+      </form>`);
+  }
+
+  function diagHTML(r, done) {
+    const rows = r.rows || [];
+    const ok = rows.filter((x) => x.ok);
+    let head;
+    if (r.listError) head = `<div class="bubble err small">${ic('alert', 'sm')} ${esc(r.listError)}</div>`;
+    else if (done && ok.length) head = `<p class="good-t small">✓ Funcionando. O app vai usar <b>${esc(ok[0].model)}</b>${ok.length > 1 ? ` e, se ele falhar, ${esc(ok[1].model)}` : ''}.</p>`;
+    else if (done) head = '<p class="warn-t small">Nenhum modelo respondeu. Veja o motivo de cada um abaixo.</p>';
+    else head = '<p class="small muted">Testando…</p>';
+    const listed = r.listed != null ? `<p class="tiny muted">A sua chave enxerga ${r.listed} modelo(s) de texto.</p>` : '';
+    const table = rows
+      .map((x) => {
+        const running = !x.done && !x.ok && !x.code;
+        const icon = running ? '⏳' : x.ok ? '✅' : '❌';
+        return `<li><span>${icon}</span><div><b>${esc(x.model)}</b>${x.ms ? ` <span class="tiny muted">${(x.ms / 1000).toFixed(1)} s</span>` : ''}${x.message ? `<small>${esc(String(x.message).slice(0, 220))}</small>` : ''}</div></li>`;
+      })
+      .join('');
+    return `${head}${listed}${table ? `<ul class="diag">${table}</ul>` : ''}`;
+  }
+
+  async function runDiagnose() {
+    if (!S.state.settings.apiKey) return toast('Cole a chave primeiro.');
+    openSheet(`${sheetHead('Diagnóstico do Gemini', 'Testa vários modelos ao mesmo tempo e mostra o motivo de cada falha.')}<div id="diag">${diagHTML({ rows: [] }, false)}</div>`);
+    try {
+      const r = await G.diagnose((x) => {
+        const el = $('#diag');
+        if (el) el.innerHTML = diagHTML(x, false);
+      });
+      const el = $('#diag');
+      if (el) el.innerHTML = diagHTML(r, true);
+    } catch (e) {
+      const el = $('#diag');
+      if (el) el.innerHTML = `<div class="bubble err small">${esc(e.message)}</div>`;
+    }
   }
 
   // ===========================================================================
-  // Ações (cliques)
+  // Primeiros passos e novidades
   // ===========================================================================
+  const OB = { step: 0, d: null };
+  function openOnboarding() {
+    const pr = S.state.profile;
+    const set = S.state.settings;
+    OB.step = 0;
+    OB.d = {
+      nome: pr.nome || '', sexo: pr.sexo || 'M', idade: '', altura: '', peso: '', meta: '',
+      abre: set.abre, fecha: set.fecha, evitarCafeina: !!set.evitarCafeina, cortes: set.cortes.slice(), apiKey: set.apiKey || '',
+    };
+    paintOnboarding();
+  }
+
+  function paintOnboarding() {
+    const d = OB.d;
+    const steps = [
+      () => `<div class="ob-hero">${ic('clock')}<h2>E agora?</h2><p>Você conta o que comeu — por voz, foto ou texto, do jeito que foi. O app responde o que fazer em seguida.</p></div>
+        <ul class="ob-list">
+          <li>${ic('mic', 'sm')}<span><b>“Comi 3 miojos.”</b> A IA estima as calorias; sem balança, sem gramas.</span></li>
+          <li>${ic('clock', 'sm')}<span><b>Quanto esperar.</b> Pelo tamanho da refeição: 3, 4, 6 ou 8 h. À noite a cozinha fecha.</span></li>
+          <li>${ic('fork', 'sm')}<span><b>O que comer depois</b>, e o que fazer agora (água, caminhada, chá).</span></li>
+          <li>${ic('check', 'sm')}<span><b>Sem pontos e sem sequência.</b> Errou? O plano das próximas horas se ajusta. Amanhã é dia normal.</span></li>
+        </ul>`,
+      () => `<h2>Sobre você</h2><p class="small muted">Para estimar o seu gasto e a referência de calorias. Fica só neste aparelho.</p>
+        <div class="fields">
+          ${field('Nome (opcional)', `<input data-ob="nome" value="${esc(d.nome)}" maxlength="40" autocomplete="given-name">`)}
+          <div class="grid2">
+            ${field('Sexo', `<select data-ob="sexo"><option value="M" ${d.sexo !== 'F' ? 'selected' : ''}>Masculino</option><option value="F" ${d.sexo === 'F' ? 'selected' : ''}>Feminino</option></select>`)}
+            ${field('Idade', `<input data-ob="idade" inputmode="numeric" value="${esc(d.idade)}">`)}
+            ${field('Altura (cm)', `<input data-ob="altura" inputmode="numeric" value="${esc(d.altura)}" placeholder="ex.: 175">`)}
+            ${field('Peso hoje (kg)', `<input data-ob="peso" inputmode="decimal" value="${esc(d.peso)}" placeholder="ex.: 98,4">`)}
+          </div>
+          ${field('Peso que quer alcançar (kg)', `<input data-ob="meta" inputmode="decimal" value="${esc(d.meta)}">`, 'O app marca uma meta intermediária no caminho (perder ~7% primeiro).')}
+        </div>`,
+      () => `<h2>Sua janela de comer</h2><p class="small muted">Não precisa comer de 3 em 3 horas. O app só precisa saber quando você costuma começar e quando quer fechar a cozinha.</p>
+        <div class="grid2">
+          ${field('Começo a comer por volta de', `<input type="time" data-ob="abre" value="${esc(d.abre)}">`)}
+          ${field('A cozinha fecha às', `<input type="time" data-ob="fecha" value="${esc(d.fecha)}">`)}
+        </div>
+        <label class="switch-row"><span><b>Evito cafeína</b><small>o app não sugere café, mate nem chá verde</small></span><span class="switch"><input type="checkbox" data-ob="evitarCafeina" ${d.evitarCafeina ? 'checked' : ''}><i></i></span></label>`,
+      () => `<h2>O que você quer cortar?</h2><p class="small muted">Escolha o que quiser maneirar. O app avisa quando uma refeição fura e mostra quantos dias da semana aconteceu. Dá para mudar depois.</p>
+        <div class="chips pick">${D.CORTES.map((c) => `<button class="cpick ${d.cortes.includes(c.id) ? 'on' : ''}" data-action="ob-corte" data-id="${c.id}" aria-pressed="${d.cortes.includes(c.id)}"><b>${esc(c.nome)}</b><small>${esc(c.ex)}</small></button>`).join('')}</div>`,
+      () => `<h2>IA para entender o que você comeu</h2><p class="small muted">O registro por voz, foto e texto usa o Gemini, do Google. Crie uma chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> e cole aqui. Ela fica só neste aparelho. Sem chave, dá para registrar “no olho” (pequena, normal, cheia, exagerei).</p>
+        ${field('Chave da API (opcional)', `<input type="password" data-ob="apiKey" value="${esc(d.apiKey)}" autocomplete="off" spellcheck="false" placeholder="AIza…">`)}`,
+      () => `<h2>Antes de começar</h2>
+        <div class="safety">${ic('alert', 'sm')}<div><p><b>Fale com o médico antes de fazer jejum</b> se você usa insulina ou remédio para diabetes (risco de hipoglicemia), tem doença nos rins ou no coração, está grávida ou amamentando, ou já teve transtorno alimentar.</p>
+        <p class="small">O app nunca sugere jejum maior que 16 h, nem pular refeição como castigo. As calorias são estimativas.</p></div></div>`,
+    ];
+    const last = steps.length - 1;
+    const body = steps[OB.step]();
+    const dots = steps.map((_, i) => `<i class="${i === OB.step ? 'on' : ''}"></i>`).join('');
+    openSheet(`<div class="ob">
+      <div class="ob-dots">${dots}</div>
+      ${body}
+      <div class="ob-nav">
+        ${OB.step > 0 ? '<button class="btn ghost" data-action="ob-back">Voltar</button>' : '<span></span>'}
+        <button class="btn primary" data-action="${OB.step === last ? 'ob-done' : 'ob-next'}">${OB.step === last ? 'Entendi, começar' : 'Continuar'}</button>
+      </div>
+    </div>`, { lock: true, cls: 'tall' });
+  }
+
+  function obRead() {
+    $$('#modal-root [data-ob]').forEach((el) => {
+      OB.d[el.dataset.ob] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+  }
+
+  function obValidate() {
+    const d = OB.d;
+    if (OB.step === 1) {
+      const idade = U.parseNum(d.idade);
+      const altura = U.parseNum(d.altura);
+      const peso = U.parseNum(d.peso);
+      const meta = U.parseNum(d.meta);
+      if (!(idade >= 14 && idade <= 100)) return 'Confira a idade.';
+      if (!(altura >= 120 && altura <= 230)) return 'Altura em centímetros (ex.: 175).';
+      if (!(peso >= 35 && peso <= 350)) return 'Confira o peso.';
+      if (!(meta >= 35 && meta < peso)) return 'A meta precisa ser menor que o peso de hoje.';
+    }
+    if (OB.step === 2) {
+      if (!/^\d{2}:\d{2}$/.test(d.abre) || !/^\d{2}:\d{2}$/.test(d.fecha)) return 'Preencha os dois horários.';
+      const span = (U.minutes(d.fecha) - U.minutes(d.abre) + 1440) % 1440;
+      if (span < 4 * 60) return 'A janela precisa ter pelo menos 4 horas.';
+    }
+    return '';
+  }
+
+  function obFinish() {
+    const d = OB.d;
+    const st = S.state;
+    const peso = Math.round(U.parseNum(d.peso) * 10) / 10;
+    const meta = Math.round(U.parseNum(d.meta) * 10) / 10;
+    Object.assign(st.profile, {
+      ok: true,
+      nome: String(d.nome || '').trim().slice(0, 40),
+      sexo: d.sexo === 'F' ? 'F' : 'M',
+      idade: Math.round(U.parseNum(d.idade)),
+      altura: Math.round(U.parseNum(d.altura)),
+      pesoInicial: peso,
+      inicio: U.key(),
+      metaFinal: meta,
+      meta1: Math.max(meta, Math.round(peso * 0.93 * 2) / 2),
+    });
+    Object.assign(st.settings, {
+      abre: d.abre,
+      fecha: d.fecha,
+      evitarCafeina: !!d.evitarCafeina,
+      cortes: d.cortes.slice(),
+      apiKey: String(d.apiKey || '').trim(),
+    });
+    st.settings.visto.novidades = true;
+    S.syncSeed();
+    G.resetCache();
+    S.save();
+    closeSheet(true);
+    render();
+    toast('Pronto! Conte a primeira refeição quando comer.');
+  }
+
+  /** Para quem vinha da versão antiga: o que mudou + confirmar janela, cafeína e restrições. */
+  function openNovidades() {
+    const set = S.state.settings;
+    const pr = S.state.profile;
+    openSheet(`<div class="ob">
+      <div class="ob-hero">${ic('spark')}<h2>O app mudou</h2><p>Saíram os pontos, a sequência de dias e o cardápio fixo. Agora você conta o que comeu e o app diz <b>quanto esperar</b> e <b>o que comer depois</b>.</p></div>
+      <p class="small muted">Seus registros e pesos foram mantidos (e uma cópia da versão antiga fica guardada em Ajustes → Dados). Confira:</p>
+      <div class="grid2">
+        ${field('Começo a comer', `<input type="time" data-nv="abre" value="${esc(set.abre)}">`)}
+        ${field('A cozinha fecha', `<input type="time" data-nv="fecha" value="${esc(set.fecha)}">`)}
+      </div>
+      ${field('Sexo (para estimar o gasto)', `<select data-nv="sexo"><option value="M" ${pr.sexo !== 'F' ? 'selected' : ''}>Masculino</option><option value="F" ${pr.sexo === 'F' ? 'selected' : ''}>Feminino</option></select>`)}
+      <label class="switch-row"><span><b>Evito cafeína</b><small>o plano antigo não tinha café</small></span><span class="switch"><input type="checkbox" data-nv="evitarCafeina" ${set.evitarCafeina ? 'checked' : ''}><i></i></span></label>
+      <p class="eyebrow" style="margin-top:12px">O que você quer cortar</p>
+      <div class="chips pick">${D.CORTES.map((c) => `<button class="cpick ${set.cortes.includes(c.id) ? 'on' : ''}" data-action="nv-corte" data-id="${c.id}" aria-pressed="${set.cortes.includes(c.id)}"><b>${esc(c.nome)}</b><small>${esc(c.ex)}</small></button>`).join('')}</div>
+      <div class="ob-nav"><span></span><button class="btn primary" data-action="nv-done">Salvar e começar</button></div>
+    </div>`, { lock: true, cls: 'tall' });
+  }
+
+  // ===========================================================================
+  // Avisos (notificações com o app aberto ou em segundo plano)
+  // ===========================================================================
+  async function notify(title, body, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    try {
+      const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+      if (reg) {
+        await reg.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [120, 60, 120] });
+        return true;
+      }
+    } catch (e) {
+      /* cai no fallback */
+    }
+    try {
+      new Notification(title, { body, tag, icon: 'icons/icon-192.png' });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function checkNotify() {
+    const st = S.state;
+    if (!st.settings.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const s = S.status();
+    const now = s.now;
+    // limpa marcas antigas
+    for (const key of Object.keys(st.notified)) if (Number(key.split(':')[1]) < now - 2 * 86400000) delete st.notified[key];
+    const p = s.plan;
+    if (p && p.ate <= now && now - p.ate < 15 * E.MIN) {
+      const key = `fim:${p.ate}`;
+      if (!st.notified[key]) {
+        st.notified[key] = 1;
+        S.save();
+        const e = s.last;
+        const sug = e && e.ia && e.ia.proxima && e.ia.proxima.o_que ? e.ia.proxima.o_que : E.nextMeal(e, p).o_que;
+        notify(p.overnight ? 'Jejum da noite cumprido' : 'Jejum cumprido: pode comer', `Sugestão: ${sug}`, key);
+      }
+    }
+    if (s.modo === 'liberado' && s.ate && s.ate - now <= 30 * E.MIN && s.ate > now && (!s.last || now - s.last.t >= 4 * E.H)) {
+      const key = `fecha:${s.ate}`;
+      if (!st.notified[key]) {
+        st.notified[key] = 1;
+        S.save();
+        notify('A cozinha fecha em 30 min', 'Se ainda vai jantar, a hora é agora. Algo leve, com proteína.', key);
+      }
+    }
+  }
+
+  // ===========================================================================
+  // Ações
+  // ===========================================================================
+  const L = () => window.LogUI; // registro (js/logui.js)
   const actions = {
-    go: (el) => go(el.dataset.tab),
-    theme(el) {
-      S.state.settings.tema = el.dataset.t;
-      S.save();
-      applyTheme();
-      render();
+    go: (el) => {
+      closeSheet(true);
+      go(el.dataset.tab);
     },
-    'close-modal': () => closeModal(),
-
-    'date-prev'() {
-      if (ui.date > S.state.profile.inicio) {
-        ui.date = U.addDays(ui.date, -1);
-        render();
-      }
+    'go-diario': () => {
+      ui.seg = 'dias';
+      ui.date = null;
+      go('diario');
     },
-    'date-next'() {
-      if (ui.date < U.key()) {
-        ui.date = U.addDays(ui.date, 1);
-        render();
-      }
+    'go-guia': (el) => {
+      closeSheet(true);
+      ui.guia = el.dataset.id || null;
+      go('guia');
+      const sec = ui.guia && document.getElementById(`g-${ui.guia}`);
+      if (sec) sec.scrollIntoView({ block: 'start' });
     },
-    'date-today'() {
-      ui.date = U.key();
-      render();
-    },
-
-    'toggle-meal'(el) {
-      const m = mealById(el.dataset.id);
-      const d = S.day(ui.date);
-      if (S.foodsOf(d, m.id).length) return toast('Esta refeição tem itens contados. Remova-os (✕) para voltar ao plano.');
-      const md = d.meals[m.id] || (d.meals[m.id] = {});
-      if (!md.done) md.opt = S.optIndex(ui.date, m);
-      md.done = !md.done;
-      md.at = md.done ? Date.now() : null;
-      S.save();
-      render();
-      if (md.done) {
-        buzz();
-        const s = S.dayStats(ui.date);
-        const all = !m.opcional && s.done === s.req;
-        toast(all ? '✓ Todas as refeições do dia feitas!' : `✓ ${m.nome} feito`);
-        if (all) celebrate(['🎉', '✨', '🥳', '💪']);
-      }
-    },
-    'food-del'(el) {
-      S.removeFood(ui.date, el.dataset.id);
-      persist();
-    },
-    'treino-del'(el) {
-      S.removeTreino(ui.date, el.dataset.id);
-      persist();
-    },
-    'toast-act'() {
+    'close-sheet': () => closeSheet(),
+    'toast-act': () => {
       const fn = ui.toastFn;
       ui.toastFn = null;
       $('#toast').classList.remove('show');
       if (fn) fn();
     },
-    'pick-opt': (el) => openPick(el.dataset.id),
-    'select-opt'(el) {
-      const m = mealById(el.dataset.id);
-      const d = S.day(ui.date);
-      const md = d.meals[m.id] || (d.meals[m.id] = {});
-      md.opt = Number(el.dataset.i);
-      closeModal();
-      persist();
-    },
-
-    water(el) {
-      const d = S.day(ui.date);
-      const before = d.agua;
-      d.agua = Math.max(0, d.agua + Number(el.dataset.n));
-      persist();
-      buzz();
-      if (before < S.state.settings.agua && d.agua >= S.state.settings.agua) {
-        toast('💧 Meta de água batida!');
-        celebrate(['💧', '🎉', '✨']);
+    why: () => {
+      ui.open.why = !ui.open.why;
+      render();
+      if (ui.open.why) {
+        const w = $('.why');
+        if (w) w.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' });
       }
     },
-    walk(el) {
-      const d = S.day(ui.date);
-      const before = S.dayStats(ui.date).move;
-      d.caminhada = Math.max(0, d.caminhada + Number(el.dataset.n));
+    hunger: () => openHunger(),
+    'what-eat': () => openWhatEat(),
+    ics(el) {
+      const t = Number(el.dataset.t);
+      const st = S.status();
+      const e = st.last;
+      const sug = e && st.plan ? (e.ia && e.ia.proxima && e.ia.proxima.o_que ? e.ia.proxima.o_que : E.nextMeal(e, st.plan).o_que) : '';
+      ICS.download({ title: st.plan && st.plan.overnight ? 'Jejum da noite cumprido' : 'Jejum cumprido: pode comer', start: t, desc: sug ? `Sugestão: ${sug}` : 'Abra o app “E agora?”.' });
+      toast('Lembrete baixado. Abra o arquivo para pôr no calendário.');
+    },
+    async 'notif-on'() {
+      if (!('Notification' in window)) return toast('Este navegador não tem notificações.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return toast('Permissão negada. Use o lembrete no calendário.');
+      S.state.settings.notif = true;
       persist();
-      buzz();
-      if (before < S.state.settings.caminhada && S.dayStats(ui.date).move >= S.state.settings.caminhada) {
-        toast('🏃 Meta de movimento batida!');
-        celebrate(['🏃', '🎉', '🔥']);
-      }
+      toast('Pronto: aviso quando o jejum acabar (com o app aberto ou em segundo plano).');
     },
-    refri(el) {
-      const d = S.day(ui.date);
-      d.refri = Math.max(0, d.refri + Number(el.dataset.n));
-      persist();
-      if (d.refri > S.state.settings.refriMax && Number(el.dataset.n) > 0) toast('Passou do limite de refri zero de hoje.');
+    async 'test-notif'() {
+      const ok = await notify('Teste de aviso', 'Se você viu isto, os avisos funcionam.', 'teste');
+      if (!ok) toast('Não consegui mostrar o aviso. Confira a permissão do site.');
     },
-
-    fissura: () => openFissura(),
-    'fissura-start'(el) {
-      if (ui.timer) return;
-      const end = Date.now() + 10 * 60 * 1000;
-      el.textContent = 'Contando… respire e beba água';
-      el.disabled = true;
-      const tick = () => {
-        const left = Math.max(0, end - Date.now());
-        const t = $('#ftimer');
-        if (t) t.textContent = `${U.pad(Math.floor(left / 60000))}:${U.pad(Math.floor((left % 60000) / 1000))}`;
-        if (left <= 0) {
-          clearInterval(ui.timer && ui.timer.iv);
-          ui.timer = null;
-          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-          toast('10 minutos passaram. Como está a vontade?');
-        }
-      };
-      ui.timer = { iv: setInterval(tick, 250) };
-      tick();
+    seg: (el) => {
+      ui.seg = el.dataset.seg;
+      render();
     },
-    'fissura-win'() {
-      S.day(ui.date).fissuras.push({ t: Date.now(), won: true });
-      closeModal();
-      persist();
-      toast('🧊 Fissura vencida. Isso conta.');
+    'day-prev': () => {
+      ui.date = U.addDays(ui.date || S.today(), -1);
+      render();
     },
-    'fissura-lose'() {
-      S.day(ui.date).fissuras.push({ t: Date.now(), won: false });
-      S.save();
-      openExtras();
+    'day-next': () => {
+      const hoje = S.today();
+      const k = U.addDays(ui.date || hoje, 1);
+      ui.date = k > hoje ? hoje : k;
+      render();
     },
-    'fissura-coach'() {
-      closeModal();
-      sendToCoach('Estou com muita vontade de comer fora do horário. Me ajude agora.');
+    'week-prev': () => {
+      ui.weekOff--;
+      render();
     },
-
-    extra: () => openExtras(),
-    'extra-add'(el) {
-      const [label, kcal] = P.EXTRAS_PRESETS[Number(el.dataset.i)];
-      S.day(ui.date).extras.push({ id: U.uid(), label, kcal });
-      closeModal();
-      persist();
-      toast('Registrado. Próxima refeição: normal, sem compensar.');
+    'week-next': () => {
+      ui.weekOff = Math.min(0, ui.weekOff + 1);
+      render();
     },
-    'extra-del'(el) {
-      S.day(ui.date).extras.splice(Number(el.dataset.i), 1);
-      persist();
+    'guia-toggle': (el) => {
+      ui.guia = ui.guia === el.dataset.id ? null : el.dataset.id;
+      render();
+      const sec = ui.guia && document.getElementById(`g-${ui.guia}`);
+      if (sec) sec.scrollIntoView({ block: 'nearest' });
     },
-
-    weight: () => openWeight(),
-    'weight-del'(el) {
-      const id = el.dataset.id;
-      S.state.weights = S.state.weights.filter((w) => w.id !== id);
-      persist();
+    'weight-add': () => openWeight(),
+    'weight-del': (el) => {
+      const w = S.state.weights.find((x) => x.id === el.dataset.id);
+      if (!w) return;
+      S.removeWeight(w.id);
+      render();
+      toast(`Pesagem de ${U.dateLabel(w.date)} apagada.`, {
+        label: 'Desfazer',
+        fn: () => {
+          S.state.weights.push(w);
+          persist();
+        },
+      });
     },
-
-    'close-day'() {
-      const d = S.day(ui.date);
-      d.fechou = !d.fechou;
-      persist();
-      if (d.fechou) toast(d.extras.length ? 'Dia encerrado. Com extras, “cozinha fechada” não pontua.' : '🔒 Dia encerrado. Bom trabalho!');
+    // registro
+    'log-open': (el) => L() && L().chooser({ day: el && el.dataset ? el.dataset.day : null }),
+    'log-voice': () => L() && L().start('voz'),
+    'log-photo': () => L() && L().start('foto'),
+    'log-text': () => L() && L().start('texto'),
+    'log-manual': () => L() && L().start('manual'),
+    'entry-edit': (el) => L() && L().edit(el.dataset.id),
+    // coach
+    'coach-quick': (el) => {
+      closeSheet(true);
+      sendToCoach(el.dataset.q);
     },
-
-    'ask-day': () => sendToCoach(P.QUICK_PROMPTS[0]),
-    'ask-week': () => sendToCoach(P.QUICK_PROMPTS[2]),
-    'coach-quick': (el) => sendToCoach(P.QUICK_PROMPTS[Number(el.dataset.i)]),
-    'coach-retry': () => sendToCoach(null, { retry: true }),
-    'coach-clear'() {
+    'coach-retry': () => sendToCoach('', { retry: true }),
+    'coach-clear': () => {
       S.state.chat = [];
       ui.chatError = '';
-      ui.chatDetail = '';
       persist();
     },
-    speak(el) {
-      const m = S.state.chat.find((x) => String(x.ts) === el.dataset.ts);
-      if (m && window.Voice) window.Voice.speak(m.text.replace(/[*_`#]/g, ''));
+    'coach-voice': () => L() && L().coachVoice(),
+    // ajustes
+    'corte-toggle': (el) => {
+      const set = S.state.settings;
+      const id = el.dataset.id;
+      set.cortes = set.cortes.includes(id) ? set.cortes.filter((x) => x !== id) : [...set.cortes, id];
+      persist();
     },
-    'speak-test'() {
-      if (!window.Voice || !window.Voice.canSpeak()) return toast('Este navegador não tem voz de leitura.');
-      window.Voice.speak('Olá! Eu vou ler as respostas do coach e as confirmações em voz alta.');
-    },
-    async diagnose() {
-      if (!S.state.settings.apiKey) {
-        toast('Cole a chave do Gemini primeiro.');
-        return go('ajustes');
-      }
-      openModal(`<h2>Diagnóstico do Gemini</h2><p class="muted small">Testa a sua chave e cada modelo, um por um (leva alguns segundos).</p>
-        <div id="diag" style="margin-top:12px">${diagHTML({ rows: [] }, false)}</div>
-        <button class="btn block ghost" style="margin-top:12px" data-action="close-modal">Fechar</button>`);
-      const paint = (r, done) => {
-        const el = $('#diag');
-        if (el) el.innerHTML = diagHTML(r, !!done);
-      };
-      try {
-        const r = await G.diagnose((x) => paint(x, false));
-        paint(r, true);
-      } catch (e) {
-        const el = $('#diag');
-        if (el) el.innerHTML = `<div class="bubble err small">⚠️ ${esc(e.message)}</div>`;
-      }
-    },
-
-    install: async () => {
-      if (!ui.installEvt) return;
-      ui.installEvt.prompt();
-      await ui.installEvt.userChoice.catch(() => {});
-      ui.installEvt = null;
-      render();
+    'key-show': () => {
+      const inp = $('#api-key');
+      if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
     },
     async 'test-gemini'(el) {
       el.disabled = true;
@@ -1174,231 +1244,228 @@
         el.textContent = label;
       }
     },
-    ics: () => ICS.download(),
-    async 'test-notif'() {
-      await notify('🍳 Teste de aviso', 'Se você viu isto, os avisos dentro do app funcionam.', 'teste');
+    diagnose: () => runDiagnose(),
+    theme: (el) => {
+      S.state.settings.tema = el.dataset.t;
+      applyTheme();
+      persist();
+    },
+    async install() {
+      if (!ui.installEvt) return;
+      ui.installEvt.prompt();
+      try {
+        await ui.installEvt.userChoice;
+      } catch (e) {
+        /* ignore */
+      }
+      ui.installEvt = null;
+      render();
     },
     export() {
-      U.download(`plano-backup-${U.key()}.json`, 'application/json', S.exportJSON());
+      U.download(`e-agora-backup-${U.key()}.json`, 'application/json', S.exportJSON());
       toast('Backup baixado (sem a chave da API).');
+    },
+    'export-old'() {
+      const txt = S.oldBackup();
+      if (!txt) return toast('Não há backup da versão antiga.');
+      U.download(`plano-versao-antiga-${U.key()}.json`, 'application/json', txt);
+      toast('Backup da versão antiga baixado (sem a chave).');
     },
     import: () => $('#import-file').click(),
     reset() {
-      openModal(`<h2>Apagar tudo?</h2><p class="muted small">Isso remove peso, registros, chat e configurações <b>deste aparelho</b>. Não dá para desfazer. Exporte um backup antes se quiser guardar.</p>
-        <div class="grid2" style="margin-top:14px"><button class="btn danger" data-action="reset-confirm">Apagar</button><button class="btn" data-action="close-modal">Cancelar</button></div>`);
+      openSheet(`${sheetHead('Apagar tudo?')}<p class="small">Isso remove registros, pesos, conversa e configurações <b>deste aparelho</b>, inclusive a cópia da versão antiga. Não dá para desfazer. Exporte um backup antes se quiser guardar.</p>
+        <div class="grid2"><button class="btn danger" data-action="reset-confirm">Apagar</button><button class="btn" data-action="close-sheet">Cancelar</button></div>`);
     },
     'reset-confirm'() {
       S.reset();
       location.reload();
     },
+    // primeiros passos e novidades
+    'ob-next'() {
+      obRead();
+      const err = obValidate();
+      if (err) return toast(err);
+      OB.step++;
+      paintOnboarding();
+    },
+    'ob-back'() {
+      obRead();
+      OB.step = Math.max(0, OB.step - 1);
+      paintOnboarding();
+    },
+    'ob-corte'(el) {
+      obRead();
+      const id = el.dataset.id;
+      OB.d.cortes = OB.d.cortes.includes(id) ? OB.d.cortes.filter((x) => x !== id) : [...OB.d.cortes, id];
+      el.classList.toggle('on');
+      el.setAttribute('aria-pressed', OB.d.cortes.includes(id));
+    },
+    'ob-done'() {
+      obRead();
+      obFinish();
+    },
+    'nv-corte'(el) {
+      const set = S.state.settings;
+      const id = el.dataset.id;
+      set.cortes = set.cortes.includes(id) ? set.cortes.filter((x) => x !== id) : [...set.cortes, id];
+      el.classList.toggle('on');
+      el.setAttribute('aria-pressed', set.cortes.includes(id));
+    },
+    'nv-done'() {
+      const set = S.state.settings;
+      const val = (k) => {
+        const el = $(`#modal-root [data-nv="${k}"]`);
+        return el ? (el.type === 'checkbox' ? el.checked : el.value) : null;
+      };
+      const abre = val('abre');
+      const fecha = val('fecha');
+      if (/^\d{2}:\d{2}$/.test(abre)) set.abre = abre;
+      if (/^\d{2}:\d{2}$/.test(fecha)) set.fecha = fecha;
+      set.evitarCafeina = !!val('evitarCafeina');
+      S.state.profile.sexo = val('sexo') === 'F' ? 'F' : 'M';
+      set.visto.novidades = true;
+      S.save();
+      closeSheet(true);
+      render();
+    },
   };
 
-  /** Resultado do diagnóstico: o motivo real de cada falha, para não ficar no escuro. */
-  function diagHTML(r, done) {
-    const rows = r.rows || [];
-    const ok = rows.filter((x) => x.ok);
-    let head;
-    if (r.listError) head = `<div class="bubble err small">⚠️ ${esc(r.listError)}</div>`;
-    else if (done && ok.length) head = `<p class="good small">✓ Funcionando. O app vai usar <b>${esc(ok[0].model)}</b>${ok.length > 1 ? ` e, se ele falhar, ${esc(ok[1].model)}` : ''}.</p>`;
-    else if (done) head = '<p class="bad small">Nenhum modelo respondeu. Veja o motivo de cada um abaixo.</p>';
-    else head = '<p class="small muted">Testando…</p>';
-    const listed = r.listed != null ? `<p class="tiny muted">A sua chave enxerga ${r.listed} modelo(s) de texto.</p>` : '';
-    const table = rows
-      .map((x) => {
-        const running = !x.done && !x.ok && !x.code;
-        const icon = running ? '⏳' : x.ok ? '✅' : '❌';
-        const note = x.ok ? (x.message || '') : x.message || '';
-        return `<li><span>${icon}</span><div><b>${esc(x.model)}</b>${x.ms ? ` <span class="tiny muted">${(x.ms / 1000).toFixed(1)} s</span>` : ''}${note ? `<small>${esc(String(note).slice(0, 220))}</small>` : ''}</div></li>`;
-      })
-      .join('');
-    return `${head}${listed}${table ? `<ul class="diag">${table}</ul>` : ''}`;
-  }
-
+  // ===========================================================================
+  // Eventos
+  // ===========================================================================
   document.addEventListener('click', async (e) => {
     const tabBtn = e.target.closest('#tabs [data-tab]');
-    if (tabBtn) return go(tabBtn.dataset.tab);
-    if (e.target.classList && e.target.classList.contains('overlay')) return dismissModal();
+    if (tabBtn) {
+      if (tabBtn.dataset.tab === 'diario') ui.date = null;
+      return go(tabBtn.dataset.tab);
+    }
+    if (e.target.classList && e.target.classList.contains('overlay')) return dismissSheet();
     const el = e.target.closest('[data-action]');
-    if (!el) return;
+    if (!el || el.disabled) return;
     const fn = actions[el.dataset.action];
-    if (fn) await fn(el, e);
+    if (fn) {
+      e.preventDefault();
+      await fn(el, e);
+    }
   });
 
-  // Campos de Ajustes (salva ao alterar)
+  /** Campos com data-bind (Ajustes): salva ao alterar, com validação dos números. */
+  const LIMITS = {
+    'profile.idade': [14, 100, 0], 'profile.altura': [120, 230, 0], 'profile.pesoInicial': [35, 350, 1],
+    'profile.meta1': [35, 350, 1], 'profile.metaFinal': [35, 350, 1], 'settings.kcalRef': [0, 5000, 0], 'settings.atividade': [1.2, 1.9, 3],
+  };
+  async function onBindChange(el) {
+    const path = el.dataset.bind;
+    const type = el.dataset.type;
+    let v;
+    if (type === 'bool') v = el.checked;
+    else if (type === 'num') {
+      const raw = String(el.value).trim();
+      if (raw === '' && path === 'settings.kcalRef') v = 0;
+      else {
+        const n = U.parseNum(raw);
+        const [lo, hi, dec] = LIMITS[path] || [-Infinity, Infinity, 2];
+        if (!Number.isFinite(n) || n < lo || n > hi) {
+          toast('Valor fora do esperado.');
+          return render();
+        }
+        const m = Math.pow(10, dec);
+        v = Math.round(n * m) / m;
+        if (path === 'settings.kcalRef' && v > 0 && v < 1000) {
+          toast('Referência manual muito baixa: o mínimo aceito é 1.000 kcal.');
+          return render();
+        }
+      }
+    } else if (el.type === 'time') {
+      if (!/^\d{2}:\d{2}$/.test(el.value)) return render();
+      v = el.value;
+    } else if (el.type === 'date') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(el.value)) return render();
+      v = el.value;
+    } else v = el.value.trim();
+
+    if (path === 'settings.notif' && v) {
+      if (!('Notification' in window)) return toast('Este navegador não tem notificações.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        toast('Permissão negada no navegador.');
+        return render();
+      }
+    }
+    setPath(path, v);
+    if (path === 'settings.apiKey') G.resetCache();
+    if (path.startsWith('profile.pesoInicial') || path === 'profile.inicio') S.syncSeed();
+    S.save();
+    if (el.tagName === 'SELECT' || type === 'bool' || type === 'num' || el.type === 'time' || el.type === 'date') render();
+    if (path === 'settings.apiKey' && v) toast('Chave salva neste aparelho.');
+  }
+
   document.addEventListener('change', async (e) => {
-    if (e.target.id === 'import-file') {
-      const f = e.target.files[0];
+    const el = e.target;
+    if (el.id === 'import-file') {
+      const f = el.files[0];
       if (!f) return;
       try {
         S.importJSON(await f.text());
+        applyTheme();
         toast('Backup importado.');
         render();
       } catch (err) {
         toast(err.message || 'Não foi possível importar.');
       }
-      e.target.value = '';
+      el.value = '';
       return;
     }
-    const el = e.target.closest('[data-bind]');
-    if (!el) return;
-    const path = el.dataset.bind;
-    let val;
-    if (el.dataset.type === 'bool') val = el.checked;
-    else if (el.dataset.type === 'num') {
-      val = U.parseNum(el.value);
-      const lo = el.dataset.min != null ? Number(el.dataset.min) : -Infinity;
-      const hi = el.dataset.max != null ? Number(el.dataset.max) : Infinity;
-      if (Number.isNaN(val) || val < lo || val > hi) {
-        toast(`Valor inválido${Number.isFinite(lo) && Number.isFinite(hi) ? ` (entre ${lo} e ${hi})` : ''}.`);
-        el.value = String(getPath(path)).replace('.', ',');
-        return;
-      }
-    } else val = el.value.trim();
-    if (path === 'settings.model' && !val) val = 'auto';
-    if (path === 'settings.apiKey') G.resetCache(); // outra chave pode enxergar outros modelos
-    if (path === 'settings.notif' && val) {
-      if (!('Notification' in window)) {
-        el.checked = false;
-        return toast('Este navegador não suporta notificações.');
-      }
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') {
-        el.checked = false;
-        return toast('Permissão de notificação negada.');
-      }
-    }
-    setPath(path, val);
-    if (path.startsWith('profile.')) S.syncSeed();
-    S.save();
-    toast('Salvo');
-    if (path === 'settings.notif' || path === 'settings.lowcarb') render();
+    if (el.closest('#modal-root') && !el.dataset.bind) return; // campos das folhas têm tratamento próprio
+    if (el.dataset && el.dataset.bind) onBindChange(el);
   });
 
-  // Formulários
   document.addEventListener('submit', (e) => {
     const form = e.target.closest('form[data-form]');
     if (!form) return;
     e.preventDefault();
     const fd = new FormData(form);
-    switch (form.dataset.form) {
-      case 'coach': {
-        const ta = $('#coach-input');
-        const text = ta.value;
+    const kind = form.dataset.form;
+    if (kind === 'coach') {
+      const ta = $('#coach-input');
+      const text = ta ? ta.value : '';
+      if (ta) {
         ta.value = '';
         ta.style.height = 'auto';
-        sendToCoach(text);
-        break;
       }
-      case 'extra': {
-        const kcal = Math.round(U.parseNum(fd.get('kcal')));
-        if (!(kcal >= 10 && kcal <= 5000)) return toast('Informe as calorias (10 a 5000).');
-        S.day(ui.date).extras.push({ id: U.uid(), label: String(fd.get('label') || '').trim() || 'Extra', kcal });
-        closeModal();
-        persist();
-        toast('Registrado. Próxima refeição: normal, sem compensar.');
-        break;
-      }
-      case 'onboarding': {
-        const num = (n) => U.parseNum(fd.get(n));
-        const idade = num('idade'), altura = num('altura'), kg = num('kg'), meta1 = num('meta1'), metaFinal = num('metaFinal');
-        const inicio = String(fd.get('inicio'));
-        if (!(idade >= 14 && idade <= 100)) return toast('Idade inválida (14 a 100).');
-        if (!(altura >= 120 && altura <= 230)) return toast('Altura inválida (120 a 230 cm).');
-        if (!(kg >= 40 && kg <= 400)) return toast('Peso inválido (40 a 400 kg).');
-        if (!(meta1 >= 40 && meta1 < kg)) return toast('A meta da fase 1 precisa ser menor que o peso atual.');
-        if (!(metaFinal >= 40 && metaFinal <= meta1)) return toast('A meta final deve ser menor ou igual à da fase 1.');
-        if (!inicio) return toast('Informe a data de início.');
-        Object.assign(S.state.profile, {
-          ok: true, nome: String(fd.get('nome') || '').trim(), idade: Math.round(idade), altura: Math.round(altura),
-          pesoInicial: Math.round(kg * 10) / 10, inicio, meta1, metaFinal,
-        });
-        S.syncSeed();
-        ui.lock = false;
-        ui.date = U.key();
-        closeModal();
-        persist();
-        toast('Tudo pronto. Bom começo!');
-        break;
-      }
-      case 'weight': {
-        const kg = U.parseNum(fd.get('kg'));
-        const cint = U.parseNum(fd.get('cintura'));
-        const date = String(fd.get('date'));
-        if (!(kg >= 40 && kg <= 400)) return toast('Peso inválido (40 a 400 kg).');
-        if (!date || date > U.key()) return toast('Data inválida.');
-        const same = S.state.weights.find((w) => w.date === date && !w.inicial);
-        const entry = same || { id: U.uid(), date };
-        entry.kg = Math.round(kg * 10) / 10;
-        entry.cintura = Number.isNaN(cint) ? null : cint;
-        if (!same) S.state.weights.push(entry);
-        closeModal();
-        persist();
-        const cur = S.currentWeight();
-        toast(`Peso registrado: ${U.num(cur.kg)} kg`);
-        break;
-      }
+      sendToCoach(text);
+    } else if (kind === 'weight') {
+      const kg = U.parseNum(fd.get('kg'));
+      const cint = U.parseNum(fd.get('cintura'));
+      const date = String(fd.get('date') || U.key());
+      if (!(kg >= 30 && kg <= 400)) return toast('Confira o peso.');
+      const r = S.setWeight(date > U.key() ? U.key() : date, Math.round(kg * 10) / 10, Number.isFinite(cint) && cint > 30 ? Math.round(cint * 10) / 10 : undefined);
+      S.save();
+      closeSheet();
+      render();
+      toast(`Peso salvo: ${U.num(kg)} kg`, {
+        label: 'Desfazer',
+        fn: () => {
+          S.undo({ added: [], removed: [], peso: r });
+          render();
+        },
+      });
     }
   });
 
-  // Campo do coach: cresce com o texto; Ctrl/Cmd+Enter envia
   document.addEventListener('input', (e) => {
-    const form = e.target.closest && e.target.closest('form[data-form="onboarding"]');
-    if (form) {
-      if (e.target.name === 'meta1') e.target.dataset.touched = '1';
-      if (e.target.name === 'kg' && !form.meta1.dataset.touched) {
-        const kg = U.parseNum(e.target.value);
-        form.meta1.value = kg >= 40 ? String(Math.round(kg * 0.9 * 10) / 10).replace('.', ',') : '';
-      }
-      return;
-    }
     if (e.target.id !== 'coach-input') return;
     e.target.style.height = 'auto';
-    e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+    e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px';
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') dismissModal();
-    if (e.target.id === 'coach-input' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    if (e.key === 'Escape') dismissSheet();
+    if (e.target.id === 'coach-input' && e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) {
       e.preventDefault();
-      $('.composer').requestSubmit();
+      const f = $('.composer');
+      if (f) f.requestSubmit();
     }
   });
-
-  // ===========================================================================
-  // Lembretes dentro do app
-  // ===========================================================================
-  async function notify(title, body, tag) {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return toast('Ative a permissão de notificação primeiro.');
-    try {
-      const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
-      if (reg) return await reg.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [120, 60, 120] });
-    } catch (e) {
-      /* cai no fallback */
-    }
-    try {
-      new Notification(title, { body, tag, icon: 'icons/icon-192.png' });
-    } catch (e) {
-      /* ignora */
-    }
-  }
-
-  function checkReminders() {
-    const st = S.state;
-    if (!st.settings.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const k = U.key();
-    const nowM = U.nowMin();
-    for (const key of Object.keys(st.notified)) if (!key.startsWith(k)) delete st.notified[key];
-    for (const m of P.MEALS) {
-      if (m.opcional) continue;
-      const t = U.minutes(S.mealTime(m));
-      const key = k + m.id;
-      const md = S.peekDay(k).meals[m.id];
-      if (nowM >= t && nowM < t + 20 && !st.notified[key] && !(md && md.done)) {
-        st.notified[key] = 1;
-        S.save();
-        notify(`${m.icone} ${m.nome}`, `Hora de comer: ${m.opcoes[S.optIndex(k, m)].nome}. Marque no app quando terminar.`, key);
-      }
-    }
-  }
 
   // ===========================================================================
   // Início
@@ -1413,46 +1480,31 @@
     if (TABS.includes(tab) && tab !== ui.tab) go(tab);
   });
 
+  /** A cada 20 s: atualiza o relógio da tela "Agora" (sem atrapalhar uma folha aberta) e confere os avisos. */
   function tick() {
-    const k = U.key();
-    if (k !== ui.today) {
-      if (ui.date === ui.today) ui.date = k;
-      ui.today = k;
+    checkNotify();
+    if (document.hidden || $('#modal-root').firstChild) return;
+    if (ui.tab === 'agora') {
+      const y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
     }
-    checkReminders();
-    if (ui.tab === 'hoje' && !$('#modal-root').firstChild && !document.hidden) render();
   }
   document.addEventListener('visibilitychange', () => !document.hidden && tick());
 
+  window.App = { ui, $, $$, esc, ic, toast, openSheet, closeSheet, sheetHead, render, go, persist, actions, buzz, sendToCoach, afterLog, field, reduceMotion };
+
   S.load();
   applyTheme();
-  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   const startTab = location.hash.replace('#/', '');
-  ui.tab = TABS.includes(startTab) ? startTab : 'hoje';
+  ui.tab = TABS.includes(startTab) ? startTab : 'agora';
   render();
   if (!S.state.profile.ok) openOnboarding();
-  setInterval(tick, 60 * 1000);
+  else if (S.state.settings.visto.novidades === false) openNovidades();
+  setInterval(tick, 20 * 1000);
 
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW não registrado', e)));
   }
-
-  // Dica de voz do botão "Contar por voz": gira a cada poucos segundos (só mexe no texto, sem redesenhar a tela)
-  setInterval(() => {
-    const el = document.getElementById('vc-hint');
-    if (!el || !S.state.settings.apiKey || document.hidden) return;
-    ui.hintI = (ui.hintI + 1) % P.VOICE_HINTS.length;
-    el.classList.add('swap');
-    setTimeout(() => {
-      const e2 = document.getElementById('vc-hint');
-      if (e2) {
-        e2.textContent = `“${P.VOICE_HINTS[ui.hintI]}”`;
-        e2.classList.remove('swap');
-      }
-    }, 220);
-  }, 5000);
-
-  // API para o painel de voz (js/voiceui.js) e para depuração no console
-  window.App = { ui, toast, celebrate, buzz, openModal, closeModal, persist, render, go, actions, sendToCoach, mealById, esc, $ };
-  window.__app = { ui, S, render, go };
 })();

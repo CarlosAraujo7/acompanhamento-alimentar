@@ -1,0 +1,252 @@
+# Guia do "E agora?"
+
+> Gerado a partir de `js/data.js` com `node tools/gerar-guia.js`. É o mesmo texto da aba **Guia** do app.
+> Informação geral, baseada em estudos e no Guia Alimentar para a População Brasileira: não substitui consulta com médico ou nutricionista.
+
+## As 6 regras
+
+1. **Conte do jeito que foi.** Sem balança e sem gramas: “comi 3 miojos” basta. O app estima as calorias e o resto.
+2. **O tamanho define a espera.** Beliscada: 3 h · refeição normal: 4 h · cheia: 6 h · pesada: 8 h até a próxima. O que vier até 1 h depois soma.
+3. **No jejum: água, chá, café puro.** Refri zero só como ponte, não como hábito.
+4. **Proteína e vegetais primeiro.** Toda próxima refeição começa por eles; carboidrato por último.
+5. **A cozinha fecha à noite.** Jejum noturno entre 12 e 16 h. O app nunca passa de 16 h.
+6. **Exagerou? Sem castigo.** Segue o plano das próximas horas e amanhã é dia normal. Sem “compensar”.
+
+## Sumário
+
+- [Como o app decide o “e agora?”](#como)
+- [Por que não de 3 em 3 horas](#frequencia)
+- [No jejum, pode](#jejum)
+- [Como montar a próxima refeição](#prato)
+- [Exagerei. E agora?](#exagero)
+- [Fome ou vontade?](#fome)
+- [Comer fora e delivery](#fora)
+- [Ultraprocessados: por que pesam tanto](#ultra)
+- [Sono, álcool e movimento](#habitos)
+- [Mitos que atrapalham](#mitos)
+- [Saúde e segurança](#saude)
+
+<a id="como"></a>
+
+## 🧭 Como o app decide o “e agora?”
+
+Você conta o que comeu. A IA estima as calorias e marca as características da refeição (ultraprocessado, muito sal, pouca proteína…). Com isso, o app diz **quanto tempo esperar** e **o que comer depois**.
+
+| Refeição | Calorias | Até a próxima |
+|---|---|---|
+| Beliscada | até 250 kcal | 3 h |
+| Normal | 250 a 650 kcal | 4 h |
+| Cheia | 650 a 1.100 kcal | 6 h |
+| Pesada | acima de 1.100 kcal | 8 h |
+
+- **A cozinha fecha** no horário que você escolher (Ajustes). Se a próxima refeição cairia depois disso, ela fica para o dia seguinte, com um **jejum noturno de 12 a 16 h**.
+- Se o dia ainda estiver leve, em vez de fechar a cozinha o app marca um **jantar leve** — fome demais à noite é o que costuma virar exagero.
+- Se o dia já passou bem da sua referência de calorias, a próxima refeição fica **leve** ou a cozinha fecha mais cedo.
+- O que vier **até 1 h depois** (segundo prato, sobremesa, o refri que chegou atrasado) **soma com a refeição**: é tudo uma refeição só, e o relógio conta da última garfada.
+- **Beliscada no meio do jejum não zera o relógio**: ela só garante 2 h até a próxima. E comer de novo no meio do jejum **nunca adianta** a próxima refeição.
+- Água, chá sem açúcar, café puro e refri zero **não quebram o jejum** (menos de 40 kcal).
+- O app **nunca** sugere mais de 16 h sem comer.
+
+> Calorias aqui são informação, não meta rígida. A referência diária (Ajustes) é seu gasto estimado menos ~600 kcal: um déficit moderado, que rende algo como 0,5 a 0,8 kg por semana.
+
+**Fontes:**
+
+- [Horário e frequência das refeições e peso: meta-análise de 29 ensaios (JAMA Network Open, 2024)](https://jamanetwork.com/journals/jamanetworkopen/article-abstract/2825747)
+- [Restrição calórica com ou sem janela de 8 h (New England Journal of Medicine, 2022)](https://pubmed.ncbi.nlm.nih.gov/35443107/)
+
+<a id="frequencia"></a>
+
+## ⏰ Por que não de 3 em 3 horas
+
+A ideia de que comer pouco e muitas vezes “acelera o metabolismo” não se confirmou. Em ensaios com a mesma quantidade de calorias, **3 ou 6 refeições por dia emagrecem igual**, e comer mais vezes pode até aumentar a vontade de comer.
+
+Janelas de alimentação (o “jejum intermitente” do dia a dia) dão uma perda de peso **modesta, parecida com a de contar calorias**. A vantagem é prática: menos ocasiões para comer, menos decisões. Quem emagrece é o total do dia — a janela é só um jeito mais fácil de chegar lá.
+
+Comer cedo também ajuda: no mesmo cardápio, atrasar as refeições para a noite **aumentou a fome** e reduziu o gasto de energia. Por isso a cozinha fecha à noite.
+
+**Fontes:**
+
+- [3 × 6 refeições por dia numa dieta para emagrecer: ensaio randomizado (Food & Function, 2021)](https://pubs.rsc.org/en/content/articlehtml/2021/fo/d1fo00484k)
+- [Frequência de refeições e peso: meta-análise em rede](https://pmc.ncbi.nlm.nih.gov/articles/PMC7490164)
+- [Horário e frequência das refeições e peso: meta-análise de 29 ensaios (JAMA Network Open, 2024)](https://jamanetwork.com/journals/jamanetworkopen/article-abstract/2825747)
+- [Restrição calórica com ou sem janela de 8 h (New England Journal of Medicine, 2022)](https://pubmed.ncbi.nlm.nih.gov/35443107/)
+- [Comer tarde aumenta a fome e reduz o gasto (Cell Metabolism, 2022)](https://pubmed.ncbi.nlm.nih.gov/36198293/)
+
+<a id="jejum"></a>
+
+## 🍵 No jejum, pode
+
+- **Água** à vontade: gelada, com gás, com limão.
+- **Chá sem açúcar**: ajuda a passar a vontade e conta como água.
+- **Café puro** (sem açúcar e sem leite), se você não evita cafeína. Depois das 16 h, prefira os sem cafeína.
+- **Refri zero**: não tem calorias, mas a OMS não recomenda adoçante como estratégia para emagrecer. Use como ponte para largar o refri comum, não como hábito.
+- **Gelatina zero** e **caldo de legumes caseiro** quase não têm calorias: bons para enganar a vontade.
+
+| Chá | Cafeína | Quando |
+|---|---|---|
+| Hortelã | não | depois de refeição pesada |
+| Gengibre | não | estufado, enjoo |
+| Erva-doce | não | vontade de doce, noite |
+| Camomila / erva-cidreira | não | noite |
+| Hibisco (gelado) | não | no lugar do refri |
+| Canela | não | vontade de doce |
+| Mate / chá verde | sim | manhã e começo da tarde |
+
+> Chá não emagrece sozinho: a revisão Cochrane sobre chá verde achou efeito pequeno e sem importância clínica. Ele serve para passar a vontade e hidratar. Hibisco pode baixar um pouco a pressão: se você toma remédio de pressão, não exagere.
+
+**Fontes:**
+
+- [OMS: adoçantes não são recomendados para controlar o peso (2023)](https://www.who.int/publications/i/item/9789240073616)
+- [Chá verde para emagrecer: revisão Cochrane](https://pubmed.ncbi.nlm.nih.gov/23235664/)
+
+<a id="prato"></a>
+
+## 🍽️ Como montar a próxima refeição
+
+1. **Proteína em toda refeição**: uns 25–30 g, que é 1 filé do tamanho da mão, 3 ovos, 1 lata de atum ou 1 pote grande de iogurte natural. É o nutriente que mais segura a fome.
+2. **Comece pela salada, legumes ou uma sopa de legumes.** Um primeiro prato com pouca caloria e muito volume reduz o quanto se come na refeição.
+3. **Carboidrato por último.** Comer vegetais e proteína antes do arroz ou do pão diminui o pico de açúcar no sangue depois da refeição.
+4. **500 ml de água uns 30 minutos antes** das refeições principais: ajuda um pouco a comer menos.
+5. **Prato de referência**: metade salada e legumes, um quarto proteína, um quarto carboidrato (arroz, feijão, mandioca, batata).
+
+Arroz e feijão estão liberados: é uma das combinações mais equilibradas que existem. O que pesa é a quantidade e o que vem junto (fritura, refri, sobremesa).
+
+**Fontes:**
+
+- [Proteína na perda e na manutenção de peso (American Journal of Clinical Nutrition, 2015)](https://pubmed.ncbi.nlm.nih.gov/25926512/)
+- [Sopa antes da refeição reduz o que se come (Appetite, 2007)](https://pubmed.ncbi.nlm.nih.gov/17574705/)
+- [Ordem dos alimentos e glicose depois da refeição (Diabetes Care, 2015)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4876745)
+- [Carboidrato por último reduz o pico de glicose (BMJ Open Diabetes Research & Care, 2017)](https://pmc.ncbi.nlm.nih.gov/articles/PMC5604719)
+- [500 ml de água antes das refeições principais (Obesity, 2015)](https://pubmed.ncbi.nlm.nih.gov/26237305/)
+- [Guia Alimentar para a População Brasileira (Ministério da Saúde, 2014)](https://bvsms.saude.gov.br/bvs/publicacoes/guia_alimentar_populacao_brasileira_2ed.pdf)
+
+<a id="exagero"></a>
+
+## 🛟 Exagerei. E agora?
+
+1. **Sem culpa e sem castigo.** Não pule o dia seguinte, não faça 24 h de jejum, não “pague” na academia. Compensação extrema é o que transforma um exagero numa semana perdida.
+2. **Foi salgado** (miojo, fast-food, embutido)? 500 ml de água na próxima hora.
+3. **Foi muito carboidrato ou doce?** Caminhe 10–15 minutos logo depois — é quando a caminhada mais ajuda a baixar o pico de açúcar.
+4. **Foi à noite?** Não deite nas próximas 2 horas e escove os dentes: cozinha fechada.
+5. **Siga o plano do app**: jejum pelo tempo indicado e próxima refeição com proteína e vegetais.
+
+Para pôr em perspectiva: 1 kg de gordura são uns 7.700 kcal. Um exagero de 1.000 kcal vira, no máximo, uns 130 g de gordura. A balança de amanhã sobe mais do que isso, mas é **água e sal**, e some em 2 ou 3 dias. Olhe a média da semana, não o ponto.
+
+**Fontes:**
+
+- [Exercício depois de comer e glicose: meta-análise de ensaios](https://pubmed.ncbi.nlm.nih.gov/36715875/)
+- [Estratégias de dieta flexíveis × rígidas (Appetite, 1999)](https://pubmed.ncbi.nlm.nih.gov/10336790/)
+- [OMS: redução do consumo de sódio](https://www.who.int/news-room/fact-sheets/detail/sodium-reduction)
+
+<a id="fome"></a>
+
+## 🫠 Fome ou vontade?
+
+1. **Teste do ovo cozido:** você comeria um ovo cozido agora? Se não, é vontade de algo específico, não fome.
+2. **Água ou chá** agora: 500 ml.
+3. **Espere 10 minutos fazendo outra coisa**: banho, uma volta, escovar os dentes. Vontade vem em onda e costuma passar.
+4. **Falta pouco** para a próxima refeição? Antecipe a refeição, não belisque.
+5. **Falta muito e é fome de verdade?** Coma algo pequeno de proteína (~150 kcal): 2 ovos cozidos, 1 iogurte natural, 2 fatias de queijo branco. Registre: o plano se ajusta.
+
+Ter uma válvula de escape faz parte do plano. Regras rígidas, do tipo “nunca” e “tudo ou nada”, estão ligadas a mais episódios de exagero do que regras flexíveis.
+
+**Fontes:**
+
+- [Estratégias de dieta flexíveis × rígidas (Appetite, 1999)](https://pubmed.ncbi.nlm.nih.gov/10336790/)
+- [Proteína na perda e na manutenção de peso (American Journal of Clinical Nutrition, 2015)](https://pubmed.ncbi.nlm.nih.gov/25926512/)
+
+<a id="fora"></a>
+
+## 🛵 Comer fora e delivery
+
+- **Self-service:** monte metade do prato com salada e legumes antes de tudo; depois proteína; carboidrato por último. Uma volta só.
+- **Churrascaria:** carnes, salada e vinagrete à vontade; vá com calma em farofa, pão de alho, linguiça e sobremesa.
+- **Hamburgueria:** 1 hambúrguer, sem batata e sem refri (ou troque a batata por salada). Peça sem molho extra.
+- **Pizza:** 2 fatias com uma salada antes. Prefira sabores com menos embutido e queijo.
+- **Japonês:** sashimi, temaki de peixe e sunomono; poucos hot rolls e cream cheese.
+- **Lanchonete/padaria:** omelete, misto quente simples ou pão na chapa com ovo; suco natural sem açúcar ou café.
+- **Bebida:** água, refri zero ou chá. Álcool soma calorias e solta o freio da fome.
+
+> Antes de sair, peça ajuda ao Coach: “vou na pizzaria, o que pedir?”.
+
+**Fontes:**
+
+- [Guia Alimentar para a População Brasileira (Ministério da Saúde, 2014)](https://bvsms.saude.gov.br/bvs/publicacoes/guia_alimentar_populacao_brasileira_2ed.pdf)
+
+<a id="ultra"></a>
+
+## 📦 Ultraprocessados: por que pesam tanto
+
+Num estudo controlado do NIH, as mesmas pessoas comeram **~500 kcal por dia a mais** quando a dieta era ultraprocessada, mesmo com cardápios oferecendo calorias, açúcar, gordura e fibra parecidos. Elas comiam mais rápido e engordaram; na dieta com comida de verdade, emagreceram.
+
+A regra de ouro do Guia Alimentar brasileiro: **prefira alimentos in natura ou minimamente processados e preparações caseiras a ultraprocessados.**
+
+- **Como reconhecer:** lista de ingredientes longa, com nomes que você não tem na cozinha (xarope, aromatizante, realçador de sabor, gordura vegetal).
+- **Exemplos:** miojo, salgadinho de pacote, biscoito recheado, refrigerante, nuggets, salsicha, presunto, temperos prontos, cereal açucarado.
+- **Exemplo real:** 1 miojo de galinha caipira (85 g) tem 381 kcal, 8 g de proteína e 1.408 mg de sódio. Três pacotes dão ~1.140 kcal e ~4,2 g de sódio — mais que o dobro do limite diário da OMS (2 g).
+
+**Fontes:**
+
+- [Dieta ultraprocessada: ~500 kcal/dia a mais (Cell Metabolism, 2019)](https://pubmed.ncbi.nlm.nih.gov/31105044/)
+- [Guia Alimentar para a População Brasileira (Ministério da Saúde, 2014)](https://bvsms.saude.gov.br/bvs/publicacoes/guia_alimentar_populacao_brasileira_2ed.pdf)
+- [Rótulo do macarrão instantâneo sabor galinha caipira 85 g (Open Food Facts)](https://world.openfoodfacts.org/product/7891079000229/)
+- [OMS: redução do consumo de sódio](https://www.who.int/news-room/fact-sheets/detail/sodium-reduction)
+
+<a id="habitos"></a>
+
+## 🌙 Sono, álcool e movimento
+
+- **Sono:** dormir pouco faz comer mais — de ~250 a ~385 kcal por dia nos estudos. Proteger 7–8 h de sono é estratégia de emagrecimento.
+- **Álcool:** além das calorias da bebida (uma lata de cerveja tem ~150 kcal), solta o freio e puxa petisco. Se for beber, defina antes quantas doses e alterne com água.
+- **Caminhada depois de comer:** 10–15 minutos em ritmo leve logo após a refeição baixam o pico de açúcar do sangue.
+- **Musculação 2–3× por semana:** preserva músculo enquanto você perde gordura.
+- **Exercício não é crédito para comer:** o déficit vem do prato; o exercício melhora a saúde e ajuda a manter o peso.
+
+**Fontes:**
+
+- [Dormir pouco e calorias: meta-análise (European Journal of Clinical Nutrition, 2017)](https://www.nature.com/articles/ejcn2016201)
+- [Exercício depois de comer e glicose: meta-análise de ensaios](https://pubmed.ncbi.nlm.nih.gov/36715875/)
+- [Caminhada leve interrompendo o tempo sentado (Sports Medicine, 2022)](https://link.springer.com/article/10.1007/s40279-022-01649-4)
+
+<a id="mitos"></a>
+
+## 🧂 Mitos que atrapalham
+
+- **“Tem que comer de 3 em 3 horas.”** Não tem. O total do dia é o que conta.
+- **“Chá X ou termogênico seca a barriga.”** Não há evidência de efeito relevante.
+- **“Refri zero é liberado à vontade.”** Não engorda direto, mas não ajuda a emagrecer e mantém o hábito do doce.
+- **“Jaquei, o dia está perdido.”** Não existe dia perdido: existe a próxima refeição.
+- **“Dia do lixo semanal é necessário.”** Não é. Se um dia sair do plano, o app só ajusta as próximas horas.
+- **“Pesei mais hoje, engordei.”** Variação de 1–2 kg de um dia para o outro é água. Olhe a tendência.
+
+**Fontes:**
+
+- [3 × 6 refeições por dia numa dieta para emagrecer: ensaio randomizado (Food & Function, 2021)](https://pubs.rsc.org/en/content/articlehtml/2021/fo/d1fo00484k)
+- [Chá verde para emagrecer: revisão Cochrane](https://pubmed.ncbi.nlm.nih.gov/23235664/)
+- [OMS: adoçantes não são recomendados para controlar o peso (2023)](https://www.who.int/publications/i/item/9789240073616)
+
+<a id="saude"></a>
+
+## 🩺 Saúde e segurança
+
+**Jejum só com acompanhamento médico se você:**
+
+- usa **insulina** ou remédio que pode dar hipoglicemia (como glibenclamida ou gliclazida) — a dose costuma precisar de ajuste;
+- tem ou já teve **transtorno alimentar** (compulsão, bulimia, anorexia);
+- está grávida ou amamentando, tem menos de 18 anos ou está abaixo do peso.
+
+**Procure atendimento se houver:**
+
+- Tontura forte, desmaio ou visão escurecendo
+- Palpitação, dor no peito ou falta de ar fora do normal
+- Vômitos persistentes, câimbras fortes, urina muito escura, confusão
+- Piora importante do humor, desânimo intenso ou pensamentos de se machucar (SAMU 192; CVV 188)
+
+**Exames que valem pedir ao médico:** glicemia de jejum e hemoglobina glicada; colesterol e triglicerídeos; TGO/TGP e gama-GT (gordura no fígado); creatinina e ureia; sódio, potássio, TSH, vitamina D e B12; hemograma. Vale perguntar sobre apneia do sono.
+
+> Com a perda de peso, remédios de pressão e diabetes podem precisar de ajuste. Não pare nem mude remédios de uso contínuo (antidepressivos, por exemplo) por causa da dieta: isso é decisão do seu médico. Este app não substitui médico nem nutricionista.
+
+**Fontes:**
+
+- [NIDDK: jejum com segurança no diabetes](https://www.niddk.nih.gov/health-information/professionals/diabetes-discoveries-practice/fasting-safely-with-diabetes)
+- [NIDDK: jejum intermitente — para quem não é indicado](https://www.niddk.nih.gov/health-information/professionals/diabetes-discoveries-practice/patients-intermittent-fasting)
